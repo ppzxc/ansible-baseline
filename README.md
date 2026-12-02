@@ -25,13 +25,18 @@ uv run ansible-playbook site.yml -e baseline_apply=true
 site.yml                      진입점. playbooks/baseline.yml 을 import 한다
 playbooks/baseline.yml        서버 초기 구성 플레이
 roles/common/                 기본 OS 롤. 태그 common, base. 변수는 baseline_common_*
-docs/spec/                    명세 표. completion-marker.md 가 프로비저닝 완료 표식이다
-roles/security/               보안 하드닝 롤(auditd 제외). 태그 security, ssh, firewall. 변수는 baseline_security_*
+docs/spec/                    명세 표. completion-marker.md 가 프로비저닝 완료 표식, audit-watch-keys.md 가 감사 감시 키다
+roles/security/               보안 하드닝 롤. 태그 security, ssh, firewall, audit. 변수는 baseline_security_*
 scripts/firewalld-docker.sh   Docker 방화벽 CLI. test_firewalld_docker.sh 가 시험한다
-molecule/                     default는 진입 흐름, fast는 Rocky 9 컨테이너(Docker)에서 common과 security 롤을 돈다
+molecule/                     default는 진입 흐름, fast는 Rocky 9 컨테이너(Docker)에서 common과 security 롤을 돈다,
+                              audit는 가짜 auditctl로 감사 규칙 배포·적재·재적재를 본다(커널 적재는 시험하지 않는다)
 inventory/hosts.yml           예시 인벤토리. 가명만 둔다
 inventory/group_vars          변수. 이름공간은 baseline_<롤>_* 이다
 collections/requirements.yml  외부 컬렉션
 collections/ansible_collections/ppzxc/baseline/   인접 컬렉션
 tests/                        pytest
 ```
+
+## 감사 규칙
+
+동결 중 새 감사 규칙은 이 저장소에서만 추가하고, 같은 변경에서 `docs/spec/audit-watch-keys.md`의 표에 행을 더한다. 표에 없는 키는 `tests/test_audit_rules.py`가 막는다.

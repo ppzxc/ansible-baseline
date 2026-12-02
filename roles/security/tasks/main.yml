@@ -376,3 +376,8 @@
     - Restart rsyslog after journald
     - Restart fail2ban after journald
     - Verify rsyslog still writes the auth log after journald restart
+
+# 7. auditd
+- name: Deploy and load the auditd rules
+  ansible.builtin.import_tasks: audit.yml
+  tags: [audit]

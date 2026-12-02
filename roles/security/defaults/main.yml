@@ -62,3 +62,55 @@ baseline_security_fail2ban_banaction: ""
 
 # journald 영구 저장. 보존 한도는 common 롤이 정한다.
 baseline_security_journald_storage: persistent
+
+# auditd. 전체 execve 추적 대신 인증·권한·시크릿·컨테이너 설정 이벤트만 기록한다. 키와 규칙 모양의 고정 표는 docs/spec/audit-watch-keys.md다.
+# 롤은 audit 패키지를 설치하지 않는다. 패키지가 없는 호스트는 규칙 배포와 적재를 건너뛴다.
+# 시크릿 파일 경로는 호스트마다 달라 값은 저장소에 두지 않고 인벤토리나 OpenBao에서 받는다.
+baseline_security_audit_watch_paths: []
+baseline_security_audit_container_config_paths:
+  - /etc/docker/
+
+# 감시 키별 후보 경로. 규칙에는 SEC-090/SEC-091이 실제로 있는 경로만 싣는다.
+baseline_security_audit_config_watch_paths:
+  - /etc/audit/
+baseline_security_audit_syslog_watch_paths:
+  - /etc/rsyslog.conf
+  - /etc/rsyslog.d/
+# 방화벽 영구 설정만 본다. `--permanent` 없이 바꾼 런타임 규칙은 잡지 못한다(받아들인 한계).
+baseline_security_audit_firewall_watch_paths:
+  - /etc/firewalld/
+# authorized_keys를 감시할 계정. root는 늘 포함하므로 적지 않는다. 기본은 common 롤이 공개키를 배포하는 계정이다(keys가 있고 state가 absent가 아닌 계정, state가 없으면 present).
+# 명시하면 그 값이 기본을 대신한다. 빈 목록이어도 root만 감시하고 규칙은 깨지지 않는다.
+baseline_security_audit_ssh_key_accounts: >-
+  {{ (baseline_common_accounts | default([]) | selectattr('name', 'defined') | selectattr('keys', 'sequence') | selectattr('keys')
+  | selectattr('state', 'undefined') | map(attribute='name') | list
+  + baseline_common_accounts | default([]) | selectattr('name', 'defined') | selectattr('keys', 'sequence') | selectattr('keys')
+  | selectattr('state', 'defined') | rejectattr('state', 'eq', 'absent') | map(attribute='name') | list) | sort }}
+# 키 -> 후보 경로. `~계정`은 stat이 그 계정의 홈으로 바꾼다.
+baseline_security_audit_watch_key_paths:
+  audit_config: "{{ baseline_security_audit_config_watch_paths }}"
+  syslog_config: "{{ baseline_security_audit_syslog_watch_paths }}"
+  ssh_keys: >-
+    {{ (['root'] + baseline_security_audit_ssh_key_accounts) | unique
+    | map('regex_replace', '^', '~') | map('regex_replace', '$', '/.ssh/authorized_keys') | list }}
+  firewall_config: "{{ baseline_security_audit_firewall_watch_paths }}"
+
+# syscall 규칙은 로그인 사용자만 기록한다: auid >= login_uid_min 이고 auid가 unset(4294967295, 로그인 없이 시작한 서비스)이 아닌 것.
+baseline_security_audit_login_uid_min: 1000
+baseline_security_audit_auid_unset: "4294967295"
+
+# 알림 없이 증적으로만 남는 감시 경로. 없는 경로의 `-w`는 규칙 적재를 깨므로 SEC-100/SEC-101이 있는 것만 싣는다.
+baseline_security_audit_evidence_watch_paths:
+  - {path: /var/log/wtmp, key: evidence_login_records}
+  - {path: /var/log/btmp, key: evidence_login_records}
+  - {path: /var/run/utmp, key: evidence_login_records}
+  - {path: /var/log/lastlog, key: evidence_login_records}
+  - {path: /etc/localtime, key: evidence_time_change}
+
+# 로그 로테이션: 파일 하나의 최대 크기(MB)와 보관 개수. 합계가 감사 로그 디스크 상한이다.
+baseline_security_audit_max_log_file: 50
+baseline_security_audit_num_logs: 10
+
+# augenrules가 합쳐 적재하는 규칙 디렉터리와 이 롤이 쓰는 파일. 파일 이름은 이 롤이 대체하는 infra-automation의 보안 롤과 같다: 이름이 다르면 두 파일이 합쳐져 같은 규칙이 중복으로 거부된다.
+baseline_security_audit_rules_dir: /etc/audit/rules.d
+baseline_security_audit_rules_file: "{{ baseline_security_audit_rules_dir }}/overseer.rules"

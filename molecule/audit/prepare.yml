@@ -1,0 +1,52 @@
+---
+# 컨테이너에는 커널 audit이 없다. audit 패키지(augenrules, auditd.conf, rules.d)는 진짜를 설치하고,
+# 커널에 닿는 auditctl만 가짜로 바꾼다. 가짜 auditctl은 규칙을 파일로만 적재하고 `-l`로 그 파일을 읽어 준다.
+# 그래서 이 시나리오는 규칙 배포, 적재 호출, 적재 상태 비교, 재적재를 검증하지만 실제 커널 적재는 검증하지 않는다.
+- name: Prepare the audit tools and the watched paths
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install the audit package
+      ansible.builtin.dnf:
+        name: audit
+        state: present
+    - name: Keep the real auditctl aside
+      ansible.builtin.command:
+        cmd: mv /usr/sbin/auditctl /usr/sbin/auditctl.real
+        creates: /usr/sbin/auditctl.real
+    - name: Install the fake auditctl
+      ansible.builtin.copy:
+        src: fake-auditctl.sh
+        dest: /usr/sbin/auditctl
+        owner: root
+        group: root
+        mode: "0755"
+    - name: Create the account whose authorized_keys is watched
+      ansible.builtin.user:
+        name: audit-admin
+        state: present
+    - name: Create the ssh directory of that account
+      ansible.builtin.file:
+        path: /home/audit-admin/.ssh
+        state: directory
+        owner: audit-admin
+        group: audit-admin
+        mode: "0700"
+    - name: Create the authorized_keys file
+      ansible.builtin.copy:
+        content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne audit-one\n"
+        dest: /home/audit-admin/.ssh/authorized_keys
+        owner: audit-admin
+        group: audit-admin
+        mode: "0600"
+    - name: Create the secret files the rules may watch
+      ansible.builtin.copy:
+        content: ""
+        dest: "{{ item }}"
+        owner: root
+        group: root
+        mode: "0600"
+        force: false
+      loop:
+        - /srv/example-app.secrets.env
+        - /srv/example-other.secrets.env

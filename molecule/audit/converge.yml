@@ -1,0 +1,19 @@
+---
+- name: Deploy and load the auditd rules
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_common_accounts:
+      - name: audit-admin
+        tier: admin
+        keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne audit-one"
+    baseline_security_audit_watch_paths:
+      - /srv/example-app.secrets.env
+      - /srv/example-missing.secrets.env
+  tasks:
+    - name: Apply the auditd part of the security role
+      ansible.builtin.include_role:
+        name: security
+        tasks_from: audit.yml

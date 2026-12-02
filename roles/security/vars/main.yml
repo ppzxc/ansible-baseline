@@ -14,3 +14,15 @@ _baseline_security_ingress: >-
   {{ baseline_security_firewall_ingress_rules
   + ([{'port': baseline_security_ssh_port, 'proto': 'tcp', 'sources': baseline_security_ssh_allowed_source_ips}]
   if baseline_security_ssh_allowed_source_ips | length > 0 else []) }}
+
+# 적재된 감사 규칙을 읽는 조회 전용 스크립트. SEC-083과 적재 뒤 확인 핸들러가 같이 쓴다.
+# `augenrules --load`는 rules.d/*.rules를 모두 합쳐 적재하므로, 이 롤의 파일 밖 .rules 내용도 구분선 뒤에 함께 출력한다.
+# 필터 audit_rules_probe_drift가 그것을 선언에 합쳐 비교한다(구분선은 module_utils/audit_rules.py의 MARKER와 같아야 한다).
+# auditctl -l이 실패하면(set -e) 태스크가 실패한다. 아무것도 쓰지 않는다.
+_baseline_security_audit_loaded_probe_cmd: |
+  set -e
+  auditctl -l
+  echo __BASELINE_OTHER_RULES__
+  for f in {{ baseline_security_audit_rules_dir }}/*.rules; do
+    if [ -f "$f" ] && [ "$f" != "{{ baseline_security_audit_rules_file }}" ]; then cat "$f"; fi
+  done
