@@ -1,0 +1,43 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.14"
+      - run: uv sync
+      - run: uv run ansible-galaxy collection install -r collections/requirements.yml -p collections
+      - name: pytest
+        run: |
+          set +e
+          uv run pytest
+          code=$?
+          set -e
+          if compgen -G 'tests/test_*.py' > /dev/null; then
+            exit "$code"
+          fi
+          if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
+            exit "$code"
+          fi
+      - run: uv run ansible-lint
+      - name: target_hosts is required
+        run: |
+          set +e
+          out=$(uv run ansible-playbook playbooks/baseline.yml 2>&1)
+          code=$?
+          printf '%s\n' "$out"
+          set -e
+          test "$code" -ne 0
+          printf '%s\n' "$out" | grep -q target_hosts
+          set +e
+          out=$(uv run ansible-playbook site.yml 2>&1)
+          code=$?
+          printf '%s\n' "$out"
+          set -e
+          test "$code" -ne 0
+          printf '%s\n' "$out" | grep -q target_hosts

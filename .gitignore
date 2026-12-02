@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.logs/
+*.retry
+*.vault
+.env
+output/
+collections/*
+!collections/ansible_collections
+!collections/requirements.yml
+collections/ansible_collections/*
+!collections/ansible_collections/ppzxc
+collections/ansible_collections/ppzxc/*
+!collections/ansible_collections/ppzxc/baseline

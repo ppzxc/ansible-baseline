@@ -1,0 +1,25 @@
+# AGENTS.md
+
+서버 초기 구성 Ansible playbook. 구조는 `README.md`의 구조 절이다.
+
+## 규칙
+
+- 멱등. 태스크는 두 번 실행해도 `changed=0`이다. 변경이 있으면 핸들러로 재시작한다.
+- 변수 이름공간은 `baseline_<롤>_*`이다.
+- 공개 저장소에는 가명만 쓴다. RFC 5737 IP, `example.com`, `host-a`. 시크릿은 환경 변수로만 두고, 시크릿 태스크는 `no_log: true`로 둔다.
+- Spec ID는 `[ABC-NNN]`이다. 태스크 이름과 `docs/spec/*.md`의 표를 나중에 연결한다. 그 문서는 아직 없다.
+
+## 명령
+
+```sh
+uv sync
+uv run ansible-galaxy collection install -r collections/requirements.yml -p collections
+uv run ansible-lint
+uv run ansible-playbook site.yml
+```
+
+`site.yml`은 `target_hosts` 없이 실패한다.
+
+## 이슈
+
+GitHub Issues `ppzxc/ansible-baseline`을 `gh`로 추적한다.
