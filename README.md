@@ -9,11 +9,13 @@
 ```sh
 uv sync
 uv run ansible-galaxy collection install -r collections/requirements.yml -p collections
-uv run ansible-playbook playbooks/baseline.yml
+uv run ansible-playbook site.yml -e target_hosts=host-a
+uv run ansible-playbook site.yml -e target_hosts=host-a,host-b
 uv run ansible-playbook site.yml
+uv run ansible-playbook site.yml -e baseline_apply=true
 ```
 
-`target_hosts`가 없거나 비어 있으면 명령은 0이 아닌 코드로 끝나고, 출력에 `target_hosts`가 있다.
+대상 순위는 env `target_hosts`, OpenBao `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 이름을 주면 그 호스트만 적용한다. 이름을 주지 않으면 OpenBao에서 표시된 호스트 전체를 check와 diff로만 돌리고, 그 전체를 적용하려면 `baseline_apply=true`가 있어야 한다. OpenBao 주소와 토큰은 `VAULT_ADDR`과 `VAULT_TOKEN`(또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이다.
 
 ## 구조
 
