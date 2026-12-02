@@ -1,7 +1,9 @@
 ---
+# CentOS 6/7 raw 경로 호스트에는 python3가 없어 fact를 모을 수 없다. 판별이 먼저 돌고, setup은 raw 경로가 아닌 호스트만 부른다.
+# 롤마다 현대 경로(main)와 raw 경로(tasks_from: raw)를 따로 import 한다. Docker Engine, FUNA, 접근 제어는 raw 경로가 없다.
 - name: Baseline apply
   hosts: baseline_targets
-  gather_facts: true
+  gather_facts: false
   become: true
   vars:
     baseline_common_removed_users: "{{ target_removed_users | default(lookup('ansible.builtin.env', 'TARGET_REMOVED_USERS'), true) | default([], true) }}"
@@ -11,27 +13,50 @@
         msg: "baseline apply {{ inventory_hostname }} ({{ hostvars['localhost'].baseline_source }})"
       delegate_to: localhost
 
+    - name: Detect the raw provisioning path and gather facts
+      ansible.builtin.import_tasks: common/detect_raw_path.yml
+      tags: [always]
+
     - name: Apply the base OS
       ansible.builtin.import_role:
         name: common
+      when: not (baseline_raw_path | bool)
+      tags: [common, base]
+
+    - name: Apply the base OS (raw path)
+      ansible.builtin.import_role:
+        name: common
+        tasks_from: raw
+      when: baseline_raw_path | bool
       tags: [common, base]
 
     - name: Apply Docker Engine
       ansible.builtin.import_role:
         name: docker_engine
+      when: not (baseline_raw_path | bool)
       tags: [docker, containers]
 
     - name: Apply the FUNA Cluster environment files
       ansible.builtin.import_role:
         name: funa_env
+      when: not (baseline_raw_path | bool)
       tags: [funa, env]
 
     - name: Apply the security hardening
       ansible.builtin.import_role:
         name: security
+      when: not (baseline_raw_path | bool)
+      tags: [security]
+
+    - name: Apply the security hardening (raw path)
+      ansible.builtin.import_role:
+        name: security
+        tasks_from: raw
+      when: baseline_raw_path | bool
       tags: [security]
 
     - name: Apply the access control
       ansible.builtin.import_role:
         name: access_security
+      when: not (baseline_raw_path | bool)
       tags: [access, openbao, boundary, security, ssh-ca]

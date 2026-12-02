@@ -1,0 +1,12 @@
+# Managed by Ansible - baseline common (CentOS 6 ntpd)
+driftfile /var/lib/ntp/drift
+
+restrict default kod nomodify notrap nopeer noquery
+restrict -6 default kod nomodify notrap nopeer noquery
+restrict 127.0.0.1
+restrict -6 ::1
+
+{# ntpd 4.2.6(CentOS 6)에는 pool 지시어가 없어 풀도 server로 쓴다. #}
+{% for host in baseline_common_ntp_pools + baseline_common_ntp_servers %}
+server {{ host }} iburst
+{% endfor %}

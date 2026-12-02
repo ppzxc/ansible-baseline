@@ -14,14 +14,7 @@
     line: "{{ item.line }}"
     state: present
     validate: "/usr/sbin/sshd -t -f %s"
-  loop:
-    - { regexp: '^#?Port', line: "Port {{ baseline_security_ssh_port }}" }
-    - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ baseline_security_ssh_permit_root_login }}" }
-    - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ baseline_security_ssh_password_authentication }}" }
-    - { regexp: '^#?PubkeyAuthentication', line: "PubkeyAuthentication {{ baseline_security_ssh_pubkey_authentication }}" }
-    - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ baseline_security_ssh_max_auth_tries }}" }
-    - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ baseline_security_ssh_client_alive_interval }}" }
-    - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ baseline_security_ssh_client_alive_count_max }}" }
+  loop: "{{ _baseline_security_ssh_directives }}"
   loop_control:
     label: "{{ item.regexp }}"
   notify: Restart sshd

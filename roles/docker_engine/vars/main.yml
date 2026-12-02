@@ -1,7 +1,9 @@
 ---
 # RHEL 계열 7 이상과 Debian 계열만 Docker CE 저장소가 있다. 태스크 대부분이 이 조건을 쓴다.
+# CentOS 6/7 raw 경로 호스트(baseline_raw_path)는 모듈을 돌릴 수 없어 지원 밖이다. 롤만 따로 불러도 건너뛴다.
 _baseline_docker_engine_supported: >-
-  {{ ansible_facts['distribution_major_version'] | int >= 7 or ansible_facts['os_family'] == 'Debian' }}
+  {{ not (baseline_raw_path | default(false) | bool)
+  and (ansible_facts['distribution_major_version'] | int >= 7 or ansible_facts['os_family'] == 'Debian') }}
 
 # 배포판별 Docker CE 저장소 주소.
 _baseline_docker_engine_rpm_url: >-

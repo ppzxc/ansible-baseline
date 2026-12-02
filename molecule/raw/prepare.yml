@@ -1,0 +1,52 @@
+---
+# 롤 밖의 전제를 만든다. 이 준비만 모듈을 쓴다(컨테이너에는 python이 있다). converge는 raw 태스크만 돈다.
+- name: Prepare the raw path sentinel host
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Give the host a CentOS 7 release string (only detect_raw_path.yml reads this file)
+      ansible.builtin.copy:
+        content: "CentOS Linux release 7.9.2009 (Core)\n"
+        dest: /etc/baseline-raw-release
+        mode: "0644"
+
+    # sshd -t 검증과 감시 키 경로(auditd, rsyslog, firewalld 설정)가 있어야 하는 패키지. 데몬은 띄우지 않는다.
+    - name: Install sshd, audit, rsyslog and firewalld
+      ansible.builtin.dnf:
+        name: [openssh-server, audit, rsyslog, firewalld]
+        state: present
+
+    - name: Create the host keys
+      ansible.builtin.command: ssh-keygen -A
+      changed_when: false
+
+    - name: Create the login record files the evidence watch keys look for
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: touch
+        mode: "0600"
+        modification_time: preserve
+        access_time: preserve
+      loop: [/var/log/wtmp, /var/log/btmp, /var/log/lastlog]
+
+    - name: Create the secret file directory
+      ansible.builtin.file:
+        path: /srv/example
+        state: directory
+        mode: "0700"
+
+    - name: Create the secret file the audit watch path points at
+      ansible.builtin.copy:
+        content: "TOKEN=example\n"
+        dest: /srv/example/app.secrets.env
+        mode: "0600"
+
+    - name: Create the account this run removes
+      ansible.builtin.user:
+        name: stale-user
+        state: present
+
+    - name: Create the account this run leaves
+      ansible.builtin.user:
+        name: keep-user
+        state: present

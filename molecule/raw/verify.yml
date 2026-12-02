@@ -1,0 +1,135 @@
+---
+# converge가 raw 태스크로 남긴 상태를 보고, 같은 적용 플레이의 --check가 raw 변경 태스크를 하나도 실행하지 않는지 본다.
+- name: Verify the raw path state
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the account databases
+      ansible.builtin.getent:
+        database: passwd
+
+    - name: The managed accounts exist, the listed removal is gone and the unlisted account stays
+      ansible.builtin.assert:
+        that:
+          - "'baseline-admin' in getent_passwd"
+          - "'baseline-user' in getent_passwd"
+          - "'keep-user' in getent_passwd"
+          - "'stale-user' not in getent_passwd"
+
+    - name: Read the files the raw tasks pushed
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop:
+        - /etc/sudoers.d/90-baseline-admin
+        - /home/baseline-admin/.ssh/authorized_keys
+        - /etc/sysctl.conf
+        - /etc/security/limits.d/99-limits.conf
+        - /etc/ssh/sshd_config
+        - /etc/sudoers.d/99-security-policy
+        - /etc/chrony.conf
+        - /etc/profile.d/98-node-env.sh
+        - /etc/environment
+        - /etc/audit/rules.d/overseer.rules
+      register: pushed
+
+    - name: Index the pushed files
+      ansible.builtin.set_fact:
+        files: "{{ dict(pushed.results | map(attribute='item') | zip(pushed.results | map(attribute='content') | map('b64decode'))) }}"
+
+    - name: The pushed files carry the same settings as the modern path
+      ansible.builtin.assert:
+        that:
+          - files['/etc/sudoers.d/90-baseline-admin'] == "baseline-admin ALL=(ALL) NOPASSWD:ALL\n"
+          - "'ExampleKeyOne' in files['/home/baseline-admin/.ssh/authorized_keys']"
+          - "'ExampleKeyTwo' not in files['/home/baseline-admin/.ssh/authorized_keys']"
+          - "'vm.swappiness = 10' in files['/etc/sysctl.conf']"
+          - files['/etc/security/limits.d/99-limits.conf'] is search('(?m)^root\\thard\\tnproc\\t65535$')
+          - files['/etc/ssh/sshd_config'] is search('(?m)^PermitRootLogin no$')
+          - files['/etc/ssh/sshd_config'] is search('(?m)^MaxAuthTries 3$')
+          - "'Defaults timestamp_timeout=15' in files['/etc/sudoers.d/99-security-policy']"
+          - "'server time.kriss.re.kr iburst' in files['/etc/chrony.conf']"
+          - files['/etc/profile.d/98-node-env.sh'] is search('(?m)^export NODE_ADMIN_USER="baseline-admin"$')
+          - files['/etc/environment'] is search('(?m)^NODE_ADMIN_USER="baseline-admin"$')
+
+    - name: The plain user has no sudo drop-in
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/90-baseline-user
+      register: user_sudo
+      failed_when: user_sudo.stat.exists
+
+    - name: Read the timezone
+      ansible.builtin.command: readlink -f /etc/localtime
+      register: localtime
+      changed_when: false
+
+    - name: The timezone is Asia/Seoul
+      ansible.builtin.assert:
+        that: localtime.stdout is search('Asia/Seoul$')
+
+    # 키 집합은 감시 키 고정 표의 키와 같아야 한다. 이 호스트에는 표의 모든 키가 걸릴 경로를 준비했다.
+    - name: The raw audit rules use exactly the keys of docs/spec/audit-watch-keys.md
+      vars:
+        table: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../docs/spec/audit-watch-keys.md') }}"
+        table_keys: "{{ table | regex_findall('(?m)^\\| \\[AUDIT-\\d{3}\\] \\| `([a-z_]+)`') | sort }}"
+        rule_keys: "{{ files['/etc/audit/rules.d/overseer.rules'] | regex_findall('(?m) -k (\\S+)$') | unique | sort }}"
+      ansible.builtin.assert:
+        that:
+          - table_keys | length == 18
+          - rule_keys == table_keys
+        fail_msg: "rules {{ rule_keys }} != table {{ table_keys }}"
+
+    - name: Read the chronyd and auditd units
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+      loop: [chronyd, auditd]
+      register: units
+
+    - name: The services are enabled at boot
+      ansible.builtin.assert:
+        that: units.results | map(attribute='status.UnitFileState') | unique == ['enabled']
+
+- name: Verify that --check on the raw host runs no raw change task
+  hosts: localhost
+  gather_facts: false
+  vars:
+    out_dir: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+  tasks:
+    - name: Run the same apply play with --check and time it
+      ansible.builtin.shell: >-
+        { time -p ansible-playbook -i {{ lookup('ansible.builtin.env', 'MOLECULE_INVENTORY_FILE') | quote }}
+        {{ (playbook_dir ~ '/converge.yml') | quote }} --check > {{ (out_dir ~ '/check.json') | quote }} ; }
+        2> {{ (out_dir ~ '/check.time') | quote }}
+      args:
+        executable: /bin/bash
+      environment:
+        ANSIBLE_STDOUT_CALLBACK: ansible.posix.json
+      changed_when: false
+
+    - name: Read the check run
+      ansible.builtin.set_fact:
+        check: "{{ lookup('ansible.builtin.file', out_dir ~ '/check.json') | from_json }}"
+        check_time: "{{ lookup('ansible.builtin.file', out_dir ~ '/check.time') | regex_search('real [0-9.]+') }}"
+
+    - name: Collect the raw change tasks the check run executed
+      ansible.builtin.set_fact:
+        raw_tasks: >-
+          {{ check.plays | selectattr('play.name', 'equalto', 'Baseline apply') | map(attribute='tasks') | flatten
+          | selectattr('hosts.raw-rockylinux9', 'defined') | selectattr('hosts.raw-rockylinux9.action', 'equalto', 'ansible.builtin.raw')
+          | list }}
+
+    - name: Only the read-only detection probes ran, every raw change task was skipped
+      vars:
+        roles_raw: "{{ raw_tasks | rejectattr('task.path', 'search', '/playbooks/common/detect_raw_path.yml') | list }}"
+        ran: "{{ roles_raw | rejectattr('hosts.raw-rockylinux9.skipped', 'defined') | map(attribute='task.name') | list }}"
+      ansible.builtin.assert:
+        that:
+          - check.stats['raw-rockylinux9'].changed == 0
+          - check.stats['raw-rockylinux9'].failures == 0
+          - roles_raw | length > 25
+          - ran | length == 0
+        fail_msg: "raw tasks executed under --check: {{ ran }}"
+
+    - name: Record the check run time
+      ansible.builtin.debug:
+        msg: "raw host --check {{ check_time }} s"

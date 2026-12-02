@@ -112,3 +112,40 @@
     state: reloaded
   failed_when: false
   when: baseline_security_live | bool
+
+# Raw Provisioning Path(CentOS 6/7). 모듈을 돌릴 수 없어 `service`(SysV와 CentOS 7 systemd 모두)로 다시 시작한다.
+# raw 태스크만 이 이름을 알린다. raw라 --check에서는 건너뛴다. 컨테이너(live false)에서는 데몬을 띄우지 않는다.
+# sshd 재시작은 지금 연결을 끊을 수 있어 종료 코드로 실패시키지 않는다(설정은 SEC-025가 sshd -t로 검증했다).
+- name: Restart sshd (raw)
+  ansible.builtin.raw: service sshd restart
+  changed_when: true
+  failed_when: false
+  when: baseline_raw_path | default(false) | bool
+
+- name: Restart fail2ban (raw)
+  ansible.builtin.raw: service fail2ban restart
+  register: _baseline_security_raw_restart_fail2ban
+  changed_when: true
+  failed_when: _baseline_security_raw_restart_fail2ban.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_security_live | bool
+
+- name: Reload firewalld (raw)
+  ansible.builtin.raw: firewall-cmd --reload
+  register: _baseline_security_raw_reload_firewalld
+  changed_when: true
+  failed_when: _baseline_security_raw_reload_firewalld.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_security_live | bool
+
+# EL6에는 augenrules가 없고 EL7 auditd 유닛은 systemctl restart를 거부한다. `service auditd restart`는 둘 다에서 규칙을 다시 읽는다.
+- name: Load audit rules (raw)
+  ansible.builtin.raw: service auditd restart
+  register: _baseline_security_raw_load_audit
+  changed_when: true
+  failed_when: _baseline_security_raw_load_audit.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_security_live | bool

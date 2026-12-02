@@ -1,0 +1,60 @@
+---
+# Raw Provisioning Path 판별(ADR-0005). CentOS 6/7은 python3가 없어 setup과 모듈이 돌지 않는다.
+# 인벤토리 raw_provisioning_path(true/false)가 /etc/redhat-release 판별보다 우선한다. 이 파일만 그 변수를 읽고,
+# 롤은 결과 fact baseline_raw_path만 본다. raw 호스트는 OS fact를 릴리스 문자열과 경로 프로브로 채우고,
+# 나머지 호스트는 setup으로 fact를 모은다. 프로브는 읽기 전용이라 --check에서도 돈다.
+# baseline_raw_release_file은 시험용 대역이다(molecule, pytest). 운영에서는 두지 않는다.
+
+# 파일이 없거나 인식할 수 없는 배포판(Rocky, Ubuntu 등)은 실패가 아니라 "raw 아님"이다.
+- name: Probe the OS release (raw, read-only)
+  ansible.builtin.raw: "cat {{ baseline_raw_release_file | default('/etc/redhat-release') | quote }} 2>/dev/null"
+  register: _baseline_raw_os_release
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  become: false
+
+- name: Decide the raw provisioning path (an explicit raw_provisioning_path wins over detection)
+  ansible.builtin.set_fact:
+    baseline_raw_path: >-
+      {{
+        (raw_provisioning_path | bool)
+        if (raw_provisioning_path | default('') | string) not in ['', 'None']
+        else ((_baseline_raw_os_release.stdout | default('')) | ppzxc.baseline.raw_classify_os_path) != 'modern'
+      }}
+
+- name: Publish the OS facts of a raw path host
+  when: baseline_raw_path | bool
+  block:
+    # raw 호스트는 fact를 모으지 않으므로 common 템플릿과 방화벽 기본값이 읽는 default_ipv4를 경로 프로브로 채운다.
+    - name: Probe the default IPv4 route (raw, read-only)
+      ansible.builtin.raw: "{{ '' | ppzxc.baseline.raw_default_route_cmd }}"
+      register: _baseline_raw_default_route
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      become: false
+
+    # raw로 정해진 호스트만 엄격하게 읽는다. 릴리스 줄이 없으면 이 태스크가 실패하고 그 호스트는 멈춘다.
+    - name: Set the OS facts from the release string and the route probe
+      vars:
+        _release: "{{ _baseline_raw_os_release.stdout | default('') | ppzxc.baseline.raw_parse_os_release }}"
+        _route: "{{ _baseline_raw_default_route.stdout | default('') | ppzxc.baseline.raw_parse_default_route }}"
+      ansible.builtin.set_fact:
+        ansible_facts: >-
+          {{ ansible_facts | combine({
+               'os_family': 'RedHat',
+               'distribution': _release.distribution,
+               'distribution_major_version': _release.major_version,
+               'distribution_version': _release.version,
+             }, {'default_ipv4': _route} if _route | length > 0 else {}) }}
+
+    # raw 변경 태스크는 --check에서 건너뛰므로 raw 호스트의 dry-run은 판별과 읽기만 본다. 조용히 넘어가지 않게 알린다.
+    - name: Warn that --check does not evaluate the raw change tasks
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: raw provisioning path. --check skips every raw change task (ADR-0005)."
+      when: ansible_check_mode
+
+- name: Gather facts off the raw path
+  ansible.builtin.setup:
+  when: not (baseline_raw_path | bool)

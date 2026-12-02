@@ -5,3 +5,33 @@
     state: restarted
     enabled: true
   when: baseline_common_live | bool
+
+# Raw Provisioning Path(CentOS 6/7). 모듈을 돌릴 수 없어 raw로 적용한다. raw 태스크만 이 이름을 알린다.
+# 컨테이너(live false)에서는 커널과 시계를 건드리지 않는다. raw라 --check에서는 건너뛴다.
+# -e는 실행 중 커널이 모르는 키(IPv6 끔 등)를 무시한다. 그 밖의 실패는 핸들러를 실패시킨다.
+- name: Apply sysctl (raw)
+  ansible.builtin.raw: sysctl -e -p /etc/sysctl.conf >/dev/null
+  register: _baseline_common_raw_sysctl_apply
+  changed_when: true
+  failed_when: _baseline_common_raw_sysctl_apply.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_common_live | bool
+
+- name: Restart ntpd (raw)
+  ansible.builtin.raw: service ntpd restart
+  register: _baseline_common_raw_restart_ntpd
+  changed_when: true
+  failed_when: _baseline_common_raw_restart_ntpd.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_common_live | bool
+
+- name: Restart chrony (raw)
+  ansible.builtin.raw: service chronyd restart
+  register: _baseline_common_raw_restart_chrony
+  changed_when: true
+  failed_when: _baseline_common_raw_restart_chrony.rc | default(0) != 0
+  when:
+    - baseline_raw_path | default(false) | bool
+    - baseline_common_live | bool

@@ -1,0 +1,53 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: collections/requirements.yml
+driver:
+  name: docker
+platforms:
+  # raw 경로 sentinel 호스트. CentOS 6/7 이미지는 쓰지 않는다: Rocky 9 컨테이너가 대역이고, 릴리스 문자열만 CentOS 7로 준다.
+  # 그래서 raw 태스크는 ansible.builtin.raw로 실제로 돌지만, 셸 도구와 패키지는 Rocky 9 것이다.
+  - name: raw-rockylinux9
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    command: /usr/sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+    groups:
+      - baseline_targets
+      # firewall-cmd는 데몬이 떠 있어야 답한다. 컨테이너는 firewalld를 띄우지 않으므로 방화벽은 건너뛴다.
+      - firewall_unmanaged
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+    ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/collections"
+  inventory:
+    host_vars:
+      raw-rockylinux9:
+        raw_provisioning_path: true
+        baseline_raw_release_file: /etc/baseline-raw-release
+        # 컨테이너는 호스트 커널과 시계를 공유한다. sysctl 반영과 데몬 시작은 건너뛰고 설정과 enable만 본다.
+        baseline_common_live: false
+        baseline_security_live: false
+        target_removed_users: stale-user
+        baseline_common_accounts:
+          - name: baseline-admin
+            tier: admin
+            comment: Baseline test admin
+            keys:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne baseline-one"
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo baseline-two"
+            revoked_keys:
+              - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo rotated"
+          - name: baseline-user
+            tier: user
+        baseline_security_audit_watch_paths:
+          - /srv/example/app.secrets.env
+verifier:
+  name: ansible

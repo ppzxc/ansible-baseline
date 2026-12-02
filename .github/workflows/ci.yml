@@ -55,3 +55,4 @@ jobs:
       - run: uv run molecule test -s fast
       - run: uv run molecule test -s audit
       - run: uv run molecule test -s docker
+      - run: uv run molecule test -s raw
