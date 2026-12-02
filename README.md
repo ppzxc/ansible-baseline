@@ -1,6 +1,6 @@
 # ansible-baseline
 
-서버 초기 구성을 적용하는 Ansible playbook이다. Semaphore 템플릿의 플레이북 경로는 `playbooks/baseline.yml`이다.
+서버 초기 구성(baseline)을 적용하는 Ansible playbook이다. 롤은 `common`, `docker_engine`, `funa_env`, `security`, `access_security` 순서로 돈다. 용어는 `GLOSSARY.md`, 명세는 `docs/spec/`다.
 
 ## 실행
 
@@ -15,9 +15,72 @@ uv run ansible-playbook site.yml
 uv run ansible-playbook site.yml -e baseline_apply=true
 ```
 
-대상 순위는 env `target_hosts`, OpenBao `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 이름을 주면 그 호스트만 적용한다. 이름을 주지 않으면 OpenBao에서 표시된 호스트 전체를 check와 diff로만 돌리고, 그 전체를 적용하려면 `baseline_apply=true`가 있어야 한다. 고른 호스트는 `provision_allowed`에 있어야 하고, `provision_excluded`가 그보다 우선한다. 한 번의 기본 상한은 5대이며 `provision_max_hosts`로 올린다. OpenBao 주소와 토큰은 `VAULT_ADDR`과 `VAULT_TOKEN`(또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이다.
+`site.yml`은 `playbooks/baseline.yml`을 import 하는 한 줄이다.
 
-`target_removed_users`(쉼표 목록)를 주면 이번 실행에서 그 계정만 지운다. 비우면 아무 계정도 지우지 않는다.
+## Semaphore 템플릿 등록
+
+| 항목 | 값 |
+| --- | --- |
+| 플레이북 경로 | `playbooks/baseline.yml` |
+| 인벤토리 | 대상 호스트와 아래 그룹을 가진 인벤토리 |
+| SSH 키 | None. 접속 정보는 실행 중 OpenBao에서 풀어 쓴다 |
+| Environment 이름 | `provision` |
+| 설문 | `target_hosts`(필수), `target_removed_users`(선택) |
+| 스케줄 | 없음. 사람이 실행한다 |
+
+Environment `provision`에는 OpenBao AppRole 값만 둔다.
+
+| 변수 | 뜻 |
+| --- | --- |
+| `VAULT_ADDR` | OpenBao 주소 |
+| `VAULT_ROLE_ID` | AppRole 역할 ID |
+| `VAULT_SECRET_ID` | AppRole 비밀 ID |
+| `VAULT_CACERT` | 선택. 사설 CA 파일 |
+| `VAULT_SKIP_VERIFY` | 선택. 인증서 검증 끔 |
+
+현재 이 저장소의 대상 선택 코드(`baseline_select`)가 OpenBao 목록을 읽을 때는 토큰(`VAULT_TOKEN`, 또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)을 쓴다. AppRole 로그인으로 그 토큰을 얻는 연결은 아직 이 저장소에 없고 사람이 하는 전환 작업(이슈 10)에서 맞춘다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
+
+## 실행 변수
+
+| 변수 | env | 뜻 |
+| --- | --- | --- |
+| `target_hosts` | `TARGET_HOSTS` | 이번 실행의 호스트 이름. 하나이거나 쉼표 목록이다. 주면 그 호스트만 적용한다. 그룹 이름, 패턴(`:` `!` `&` `*`), 공백, 빈 항목은 호스트에 닿기 전에 거부한다 |
+| `baseline_apply` | `BASELINE_APPLY` | `target_hosts` 없이 OpenBao `baseline.enabled` 호스트 전체를 실제로 적용할 때 `true`. 없으면 그 실행은 check와 diff만 한다 |
+| `provision_max_hosts` | | 한 번에 고를 수 있는 호스트 상한. 기본 5 |
+| `target_removed_users` | `TARGET_REMOVED_USERS` | 이번 실행에서 지울 계정(쉼표 목록). 비우면 아무 계정도 지우지 않는다 |
+
+대상 순위는 env `target_hosts`, OpenBao Asset 문서의 `baseline.enabled`, 인벤토리 변수 `baseline_enabled`다. 규칙의 고정 표는 `docs/spec/target-selection.md`다. 대상이 없는 실행은 `baseline preview`를 출력하고 적용하지 않는다.
+
+## 인벤토리 그룹
+
+| 그룹 | 뜻 |
+| --- | --- |
+| `provision_allowed` | 적용을 허용하는 호스트. 비어 있으면 전부 거부한다 |
+| `provision_excluded` | 적용을 막는 호스트. `provision_allowed`보다 우선한다 |
+| `funa_cluster` | FUNA Cluster 소속. 이 호스트에만 `/etc/funa-cluster/`를 만든다 |
+| `firewall_unmanaged` | 방화벽을 관리하지 않는 호스트. 방화벽 입력이 바뀌어도 설정이 그대로다 |
+| `servers`, `loadbalancers` | 노드 역할(`NODE_ROLE`)을 정한다. 기본값은 두지 않는다. 둘 다 아니면 `server`다 |
+
+호스트 변수 `raw_provisioning_path`(true/false)는 CentOS 6/7 raw 경로를 강제하거나 끈다. 없으면 `/etc/redhat-release`로 판별한다. 아래 Raw Provisioning Path 절을 본다.
+
+## 새 호스트 순서
+
+1. OpenBao에 호스트의 Asset 문서(접속 정보가 있는 `access` 절)를 만들고 인벤토리에 호스트를 넣는다. 허용 그룹에 넣는다.
+2. `target_hosts=<호스트>`로 서버 초기 구성을 적용한다. 완료 표식은 Automation Identity로 관리 계정 SSH 접속이 되는 것이다(`docs/spec/completion-marker.md`).
+3. 그 다음에 `ansible-provisioning` 저장소로 에이전트를 설치한다. 서버 초기 구성이 먼저다.
+
+## 실패 대응
+
+- **SSH가 잠겼다.** 출발지 제한은 적용 전에 `sshd -T`로 가드를 확인하고, 막힐 것 같으면 블록을 되돌린다(SEC-070~074). 그래도 접속이 안 되면 콘솔로 들어가 `/etc/ssh/sshd_config`의 `# BEGIN ANSIBLE MANAGED sshd source restriction` 블록을 지우고 sshd를 다시 시작한다. 새 출발지는 `baseline_security_ssh_source_allowed`에 더해 다시 적용한다.
+- **방화벽이 막았다.** 콘솔에서 방화벽 규칙을 확인하고 필요한 포트를 `baseline_security_firewall_allowed_tcp_ports`에 더한다. 방화벽을 건드리지 않아야 하는 호스트는 `firewall_unmanaged` 그룹에 넣는다.
+- **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
+- **FUNA 비밀이 빠졌다.** 그 호스트만 환경 파일을 만들기 전에 실패하고, 메시지에는 문서 경로와 키 이름만 나온다. OpenBao 문서를 채운 뒤 `--tags funa,env`로 다시 적용한다. 비밀 env 파일은 `0640 root:dockermgmt`다. 소유나 권한이 다르면 같은 태그로 다시 적용한다.
+- **시크릿 파일 권한이 틀렸다.** 위 FUNA 환경 파일과 같다. 시크릿 태스크는 `no_log`라 출력에 값이 없다.
+
+## 명세와 검증
+
+- `docs/spec/<롤>.md`는 롤의 모든 태스크 ID와 이름을 가진 명세 표다. `uv run python scripts/validate_specs.py`(와 `tests/test_spec_ids.py`)가 표, 태스크 이름, 검증 경로가 1:1인지 본다. 새 태스크는 같은 변경에서 표에 행을 더한다.
+- 고정 표 세 개는 각각 테스트의 출처다. `docs/spec/target-selection.md`(대상 선택), `docs/spec/completion-marker.md`(프로비저닝 완료 표식), `docs/spec/audit-watch-keys.md`(감사 감시 키)다. 표를 고치면 테스트가 코드와 맞는지 본다.
 
 ## 구조
 
@@ -26,7 +89,8 @@ site.yml                      진입점. playbooks/baseline.yml 을 import 한�
 playbooks/baseline.yml        서버 초기 구성 플레이
 playbooks/common/detect_raw_path.yml   Raw Provisioning Path 판별. 적용 플레이가 롤보다 먼저 부른다
 roles/common/                 기본 OS 롤. 태그 common, base. 변수는 baseline_common_*. tasks/raw.yml 이 CentOS 6/7 raw 경로다
-docs/spec/                    명세 표. completion-marker.md 가 프로비저닝 완료 표식, audit-watch-keys.md 가 감사 감시 키다
+docs/spec/                    명세 표. 롤마다 한 파일이고, 고정 표 target-selection.md, completion-marker.md, audit-watch-keys.md 가 있다
+scripts/validate_specs.py     명세 ID 검증기. 표, 태스크 이름, 검증 경로가 1:1인지 본다
 roles/docker_engine/          Docker Engine 롤. Engine, Compose 플러그인, daemon.json, dockermgmt 그룹과 디렉터리 규약. 태그 docker, containers. 변수는 baseline_docker_engine_*
 roles/funa_env/               FUNA Cluster 환경 파일 롤. funa_cluster 그룹 호스트에만 /etc/funa-cluster 를 만든다. 태그 funa, env. 변수는 baseline_funa_env_*
 roles/security/               보안 하드닝 롤. 태그 security, ssh, firewall, audit. 변수는 baseline_security_*. tasks/raw.yml 이 CentOS 6/7 raw 경로다

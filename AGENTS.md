@@ -7,7 +7,7 @@
 - 멱등. 태스크는 두 번 실행해도 `changed=0`이다. 변경이 있으면 핸들러로 재시작한다.
 - 변수 이름공간은 `baseline_<롤>_*`이다.
 - 공개 저장소에는 가명만 쓴다. RFC 5737 IP, `example.com`, `host-a`. 시크릿은 환경 변수로만 두고, 시크릿 태스크는 `no_log: true`로 둔다.
-- Spec ID는 `[ABC-NNN]`이다. 태스크 이름과 `docs/spec/*.md`의 표를 나중에 연결한다. 그 문서는 아직 없다.
+- Spec ID는 `[ABC-NNN]`이다. 태스크 이름과 `docs/spec/<롤>.md`의 표가 1:1이고, 새 태스크는 같은 변경에서 표에 행을 더한다. `uv run python scripts/validate_specs.py`가 검증한다.
 
 ## 명령
 

@@ -29,4 +29,24 @@ env에 대상을 주지 않은 실행을 실제로 적용하는 값. true가 아
 _Avoid_: enabled
 
 **Spec ID**:
-`[ABC-NNN]` 형식. 태스크 이름과 `docs/spec/*.md` 표를 잇는 키
+`[ABC-NNN]` 형식. 태스크 이름과 `docs/spec/<롤>.md` 표를 잇는 키. `scripts/validate_specs.py`가 1:1을 본다
+
+**서버 초기 구성**:
+호스트를 운영에 쓰기 전에 기본 OS, 계정, SSH, 방화벽, 감사, 접근 제어를 맞추는 일. 이 저장소의 롤이 한다. 끝난 뒤에 에이전트 설치가 온다
+_Avoid_: 프로비저닝 일반, 배포
+
+**Raw Provisioning Path**:
+python3가 없는 CentOS 6/7 호스트용 경로. `ansible.builtin.raw`로 같은 설정을 맞춘다. `raw_provisioning_path`가 있으면 그 값이, 없으면 `/etc/redhat-release`가 판별한다. `--check`에서는 변경 태스크를 건너뛴다
+_Avoid_: 레거시 경로
+
+**Automation Identity**:
+자동화가 호스트에 접속할 때 쓰는 관리 계정과 키. 이 계정으로 SSH 접속이 되면 서버 초기 구성이 끝난 것이다(프로비저닝 완료 표식)
+_Avoid_: 서비스 계정, root
+
+**Audit Watch Key**:
+auditd 규칙이 남기는 키. 키 집합과 규칙 모양은 `docs/spec/audit-watch-keys.md` 표 하나다. 표에 없는 키는 테스트가 막는다
+_Avoid_: 감사 태그
+
+**FUNA Cluster**:
+인벤토리 그룹 `funa_cluster`에 속한 호스트 묶음. 이 호스트에만 `/etc/funa-cluster/` 환경 파일을 만든다. 비밀 파일은 `0640 root:dockermgmt`다
+_Avoid_: FUNA 서버 전체
