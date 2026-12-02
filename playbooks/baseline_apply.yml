@@ -1,0 +1,9 @@
+---
+- name: Baseline apply
+  hosts: baseline_targets
+  gather_facts: false
+  tasks:
+    - name: Show the host this run applies
+      ansible.builtin.debug:
+        msg: "baseline apply {{ inventory_hostname }} ({{ hostvars['localhost'].baseline_source }})"
+      delegate_to: localhost

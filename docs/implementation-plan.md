@@ -24,7 +24,7 @@ pr-01 → pr-02 → pr-03 → pr-04 → pr-05 → pr-08 → pr-09 → pr-10
 
 구조는 `/home/ppzxc/projects/ansible-provisioning`의 트리를 따른다. 컬렉션은 `ppzxc.baseline` 0.1.0, 라이선스 GPL-3.0-or-later, Galaxy에 올리지 않는다. 변수 접두어는 `baseline_<롤>_*`이다. `ansible-core==2.21.4`, Python 3.14, ansible-lint 프로파일 `production`, `offline: true`. 컬렉션 요구는 `ansible.posix` 2.1.0과 `community.general` 14.0.1이다. `var-naming[no-role-prefix]`는 이 접두어 때문에 건너뛴다.
 
-진입은 `site.yml`이 `playbooks/baseline.yml`을 import 하는 한 줄이다. Semaphore 템플릿의 플레이북 경로는 `playbooks/baseline.yml`이다. `target_hosts`가 없으면 플레이는 실패한다. `servers:loadbalancers` 기본값은 두지 않는다. 템플릿의 SSH 키는 None, Environment 이름은 `provision`, 설문은 필수 `target_hosts`와 선택 `target_removed_users`, 스케줄은 없다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
+진입은 `site.yml`이 `playbooks/baseline.yml`을 import 하는 한 줄이다. Semaphore 템플릿의 플레이북 경로는 `playbooks/baseline.yml`이다. 대상 순위는 env `target_hosts`, OpenBao Asset 문서의 `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 호스트를 하나 또는 여러 개 주면 그 호스트만 적용한다. env에 대상이 없으면 OpenBao에 표시된 호스트 전체이고, 그 실행은 check와 diff만 한다. 전체를 적용하려면 env `baseline_apply=true`가 있어야 한다. `servers:loadbalancers` 기본값은 두지 않는다. 템플릿의 SSH 키는 None, Environment 이름은 `provision`, 설문은 필수 `target_hosts`와 선택 `target_removed_users`, 스케줄은 없다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
 
 설정 해석은 한 함수다. 순위는 환경 변수, OpenBao, 인벤토리, 롤 기본값이다. 빈 문자열은 없는 값이다. 호스트에 묶인 키는 환경 변수를 읽지 않는다. 비밀은 환경 변수와 OpenBao만 본다. 인벤토리에 비밀 키가 있으면 값을 출력하지 않고 실패한다. 필수 OpenBao 문서가 없으면 경로, 상태, 키 이름만 남기고 실패한다.
 
@@ -47,10 +47,10 @@ OpenBao는 네임스페이스 `infra`, KV v2 마운트 `inventory/`와 `secrets/
 
 - [ ] 의존. 없음. `main`에서 분기한다.
 - [ ] 파일. `pyproject.toml`, `requirements.txt`, `.python-version`, `ansible.cfg`, `.ansible-lint`, `site.yml`, `playbooks/baseline.yml`, `collections/requirements.yml`, `collections/ansible_collections/ppzxc/baseline/galaxy.yml`, `meta/runtime.yml`, `inventory/hosts.yml`, `inventory/group_vars/all.yml`, `AGENTS.md`, `GLOSSARY.md`, `README.md`, `.github/workflows/ci.yml`.
-- [ ] 변경 하나. 빈 컬렉션과, `target_hosts` 없이는 실패하는 진입 플레이.
-- [ ] 보이는 결과. `uv run ansible-playbook site.yml`이 0이 아닌 코드로 끝나고, 출력에 `target_hosts`가 있다.
-- [ ] 단위. `pytest`가 수집만 하고 실패 0. 테스트 파일은 다음 PR이 채운다.
-- [ ] 라이브. 인벤토리에 RFC 5737 예만 둔 뒤 `uv run ansible-playbook playbooks/baseline.yml`을 인자 없이 실행한다. 통과는 종료 코드가 0이 아니고 출력에 `target_hosts`가 있는 것이다.
+- [ ] 변경 하나. 빈 컬렉션과, 대상을 env, OpenBao, 인벤토리 순으로 고르는 진입 플레이.
+- [ ] 보이는 결과. `target_hosts`가 있으면 그 호스트만 적용 플레이로 간다. 없으면 OpenBao 전체는 preview 플레이로 가고 출력에 `baseline preview`와 `baseline_apply=true`가 있다.
+- [ ] 단위. `pytest`가 대상 순위와 check 여부를 본다.
+- [ ] 라이브. `uv run ansible-playbook site.yml -e target_hosts=localhost`는 적용 플레이로 끝난다. 인자 없이 실행하면 OpenBao를 읽고, 대상이 있으면 check와 diff인 preview로 끝난다. 자격 증명이 없으면 0이 아닌 코드로 끝나고 출력에 `target_hosts`가 있다.
 - [ ] 성능. 위 live 명령을 측정한다. 부모 `main`에는 플레이북이 없으므로 비교 실패 값은 없다.
 
 ## pr-02 대상 검증과 접속 해석

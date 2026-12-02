@@ -1,11 +1,52 @@
 ---
-- name: Require target_hosts
+- name: Decide the baseline run
   hosts: localhost
   gather_facts: false
   connection: local
   tasks:
-    - name: Refuse a run that omits target_hosts
-      ansible.builtin.assert:
-        that:
-          - (target_hosts | default('') | string | trim | length) > 0
-        fail_msg: target_hosts is required
+    - name: Collect inventory hosts marked baseline_enabled
+      ansible.builtin.set_fact:
+        baseline_inventory_hosts: >-
+          {{
+            (baseline_inventory_hosts | default([]))
+            + ([item] if (hostvars[item].baseline_enabled | default(false) | bool) else [])
+          }}
+      loop: "{{ groups['all'] }}"
+      loop_control:
+        label: "{{ item }}"
+
+    - name: Select hosts and whether this run may apply
+      ppzxc.baseline.baseline_select:
+        target_hosts: "{{ target_hosts | default(lookup('ansible.builtin.env', 'TARGET_HOSTS'), true) }}"
+        apply: "{{ baseline_apply | default(lookup('ansible.builtin.env', 'BASELINE_APPLY'), true) }}"
+        inventory_hosts: "{{ baseline_inventory_hosts | default([]) }}"
+      register: baseline_plan
+
+    - name: Remember the decision
+      ansible.builtin.set_fact:
+        baseline_source: "{{ baseline_plan.source }}"
+        baseline_check_only: "{{ baseline_plan.check_only }}"
+
+    - name: Add the selected hosts
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: baseline_targets
+      loop: "{{ baseline_plan.hosts }}"
+      loop_control:
+        label: "{{ item }}"
+      changed_when: false
+
+    - name: State that a run without env targets is a preview
+      ansible.builtin.debug:
+        msg: >-
+          baseline preview ({{ baseline_plan.source }}): {{ baseline_plan.hosts | join(', ') }}.
+          전체 적용은 baseline_apply=true 를 넘겨야 한다.
+      when: baseline_plan.check_only | bool
+
+- name: Preview OpenBao or inventory targets
+  ansible.builtin.import_playbook: baseline_preview.yml
+  when: hostvars['localhost'].baseline_check_only | bool
+
+- name: Apply env targets or a confirmed full run
+  ansible.builtin.import_playbook: baseline_apply.yml
+  when: not (hostvars['localhost'].baseline_check_only | bool)

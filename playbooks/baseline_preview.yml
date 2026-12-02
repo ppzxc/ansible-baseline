@@ -1,0 +1,11 @@
+---
+- name: Baseline preview
+  hosts: baseline_targets
+  gather_facts: false
+  check_mode: true
+  diff: true
+  tasks:
+    - name: Show the host this preview would touch
+      ansible.builtin.debug:
+        msg: "baseline preview {{ inventory_hostname }} ({{ hostvars['localhost'].baseline_source }})"
+      delegate_to: localhost

@@ -18,7 +18,7 @@ uv run ansible-lint
 uv run ansible-playbook site.yml
 ```
 
-`site.yml`은 `target_hosts` 없이 실패한다.
+`site.yml`은 `target_hosts`가 없으면 OpenBao의 `baseline.enabled` 호스트 전체를 check와 diff로만 돌린다. 그 전체를 적용하려면 `baseline_apply=true`가 있어야 한다. env의 `target_hosts`가 있으면 그 호스트만 적용한다.
 
 ## 이슈
 
