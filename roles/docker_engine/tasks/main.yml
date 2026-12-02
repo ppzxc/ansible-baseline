@@ -1,0 +1,280 @@
+---
+# 1. Purge legacy and conflicting container packages (Podman, Buildah, Skopeo, old Docker)
+- name: "[DOC-001] Remove conflicting packages and Podman stack (RedHat/Rocky)"
+  ansible.builtin.package:
+    name:
+      - podman
+      - podman-docker
+      - podman-plugins
+      - buildah
+      - skopeo
+      - runc
+      - containernetworking-plugins
+      - docker
+      - docker-client
+      - docker-client-latest
+      - docker-common
+      - docker-latest
+      - docker-latest-logrotate
+      - docker-logrotate
+      - docker-engine
+    state: absent
+  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+
+
+- name: "[DOC-002] Remove conflicting packages and old Docker stack (Debian/Ubuntu)"
+  ansible.builtin.apt:
+    name:
+      - docker.io
+      - docker-doc
+      - docker-compose
+      - podman-docker
+      - containerd
+      - runc
+    state: absent
+  when: ansible_facts['os_family'] == "Debian"
+
+# 2. Setup Official Docker Repository
+- name: "[DOC-003] Install Docker repository prerequisites (RedHat/Rocky)"
+  ansible.builtin.package:
+    name:
+      - dnf-plugins-core
+    state: present
+  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+
+- name: "[DOC-003-GPG] Import Docker GPG key (RedHat/Rocky)"
+  ansible.builtin.rpm_key:
+    key: "{{ _baseline_docker_engine_rpm_url }}/gpg"
+    state: present
+  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+
+- name: "[DOC-004] Configure Docker CE official repository (RedHat/Rocky)"
+  ansible.builtin.yum_repository:
+    name: docker-ce-stable
+    description: "Docker CE Stable - {{ ansible_facts['architecture'] }}"
+    baseurl: "{{ _baseline_docker_engine_rpm_url }}/{{ ansible_facts['distribution_major_version'] }}/{{ ansible_facts['architecture'] }}/stable"
+    enabled: true
+    gpgcheck: true
+    gpgkey: "{{ _baseline_docker_engine_rpm_url }}/gpg"
+    file: docker-ce
+    mode: '0644'
+  # No check_mode: false here — a --check run (Host Audit Configuration Drift, ADR-0009 §1)
+  # must leave repository definitions untouched; it reports `changed` instead of writing.
+  when:
+    - ansible_facts['os_family'] == "RedHat"
+    - ansible_facts['distribution_major_version'] | int >= 7
+
+- name: "[DOC-004-CACHE] Refresh package manager cache for Docker repository (RedHat/Rocky)"
+  ansible.builtin.command: "{{ 'dnf makecache --refresh' if (ansible_facts['distribution_major_version'] | int >= 8) else 'yum makecache' }}"
+  changed_when: false
+  # makecache rewrites the package cache, so it is skipped under --check (ADR-0009 §1).
+  when:
+    - ansible_facts['os_family'] == "RedHat"
+    - ansible_facts['distribution_major_version'] | int >= 7
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-005] Install Docker repository prerequisites (Debian/Ubuntu)"
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - gnupg
+    state: present
+    update_cache: true
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: "[DOC-006] Create keyrings directory for apt (Debian/Ubuntu)"
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: "[DOC-007] Download Docker GPG key (Debian/Ubuntu)"
+  ansible.builtin.get_url:
+    url: "{{ _baseline_docker_engine_deb_url }}/gpg"
+    dest: /etc/apt/keyrings/docker.asc
+    owner: root
+    group: root
+    mode: '0644'
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: "[DOC-008] Configure Docker CE repository (Debian/Ubuntu)"
+  ansible.builtin.apt_repository:
+    repo: >-
+      deb [arch={{ 'amd64' if ansible_facts['architecture'] == 'x86_64' else ansible_facts['architecture'] }}
+      signed-by=/etc/apt/keyrings/docker.asc] {{ _baseline_docker_engine_deb_url }}
+      {{ ansible_facts['distribution_release'] }} stable
+    state: present
+    filename: docker
+  when: ansible_facts['os_family'] == "Debian"
+
+# 3. Install Docker CE Engine and Plugins
+- name: "[DOC-009] Install latest Docker CE and Compose plugin packages"
+  ansible.builtin.package:
+    name:
+      - docker-ce
+      - docker-ce-cli
+      - containerd.io
+      - docker-buildx-plugin
+      - docker-compose-plugin
+      - acl
+    state: present
+    update_cache: true
+  when: _baseline_docker_engine_supported
+  # Under --check on a host without the Docker repo yet, DOC-004/DOC-008 only simulated the
+  # repo, so dnf/apt cannot resolve docker-ce and this would hard-fail the dry run. On a
+  # provisioned host the repo exists and the check reports real drift as usual.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# 4. Deploy Hardened Docker daemon.json
+- name: "[DOC-010] Create /etc/docker directory"
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-011] Deploy hardened Docker daemon configuration"
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: '0644'
+  when: _baseline_docker_engine_supported
+  notify: Restart docker
+
+# 5. Enable and Start Docker Service
+- name: "[DOC-012] Ensure Docker and containerd services are started and enabled"
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - containerd
+    - docker
+  when:
+    - _baseline_docker_engine_supported
+    - baseline_docker_engine_live | bool
+    - not (ansible_check_mode | default(false))
+
+# 6. Add Admin & Docker enabled users to docker group
+- name: "[DOC-013] Add admin user to docker group"
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: docker
+    append: true
+  loop: "{{ baseline_common_accounts | default([]) }}"
+  when:
+    - item.name is defined
+    - item.state | default('present') != 'absent'
+    - item.docker | default(item.tier | default('user') in ['admin', 'operator']) | bool
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
+# ==============================================================================
+# 7. ADR-0002 Account, Directory Layout, and Permission Inheritance Standard
+# ==============================================================================
+- name: "[DOC-014] Ensure dockermgmt system group exists (GID 2000)"
+  ansible.builtin.group:
+    name: "{{ baseline_docker_engine_mgmt_group }}"
+    gid: "{{ baseline_docker_engine_mgmt_gid }}"
+    state: present
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-015] Ensure dockersvc system user exists (UID 2000)"
+  ansible.builtin.user:
+    name: "{{ baseline_docker_engine_svc_user }}"
+    uid: "{{ baseline_docker_engine_svc_uid }}"
+    group: "{{ baseline_docker_engine_mgmt_group }}"
+    groups:
+      - "{{ baseline_docker_engine_mgmt_group }}"
+      - docker
+    shell: /sbin/nologin
+    create_home: false
+    system: true
+    state: present
+  when:
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-016] Create FHS standard service and data directories (/opt/services, /data, /backup)"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+    state: directory
+  loop: "{{ baseline_docker_engine_fhs_directories }}"
+  when:
+    - _baseline_docker_engine_supported
+    # DOC-015 is skipped under --check, so dockersvc does not exist yet on a new host
+    # and chown would fail with "failed to look up user".
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-017] Configure POSIX default and access ACLs for docker management"
+  ansible.posix.acl:
+    path: "{{ item.0.path }}"
+    entity: "{{ baseline_docker_engine_mgmt_group }}"
+    etype: group
+    permissions: rwx
+    default: "{{ item.1 }}"
+    state: present
+  loop: "{{ baseline_docker_engine_fhs_directories | product([true, false]) | list }}"
+  loop_control:
+    label: "{{ item.0.path }} default={{ item.1 }}"
+  when:
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-018] Deploy docker management session umask script (/etc/profile.d/docker_mgmt.sh)"
+  ansible.builtin.copy:
+    content: |
+      # Enforce umask 0002 for dockermgmt group members (ADR-0002)
+      if id -Gn 2>/dev/null | grep -qw "{{ baseline_docker_engine_mgmt_group }}"; then
+          umask 0002
+      fi
+    dest: /etc/profile.d/docker_mgmt.sh
+    owner: root
+    group: root
+    mode: '0644'
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-019] Add admin and operator users to dockermgmt group"
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups:
+      - "{{ baseline_docker_engine_mgmt_group }}"
+      - docker
+    append: true
+  loop: "{{ baseline_common_accounts | default([]) }}"
+  when:
+    - item.name is defined
+    - item.state | default('present') != 'absent'
+    - item.docker | default(item.tier | default('user') in ['admin', 'operator']) | bool
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-020] Create convenience symlinks in operator home directory"
+  ansible.builtin.file:
+    src: "{{ item.1.src }}"
+    dest: "/home/{{ item.0.name }}/{{ item.1.dest }}"
+    owner: "{{ item.0.name }}"
+    group: "{{ item.0.name }}"
+    state: link
+    force: false
+    # follow defaults to true, which applies owner/group to the symlink's
+    # TARGET instead of the link — silently overwriting DOC-016's ADR-0002 ownership.
+    follow: false
+  loop: "{{ baseline_common_accounts | default([]) | product([{'src': '/opt/services', 'dest': 'services'}, {'src': '/data', 'dest': 'data'}]) | list }}"
+  when:
+    - item.0.name is defined
+    - item.0.state | default('present') != 'absent'
+    - item.0.docker | default(item.0.tier | default('user') in ['admin', 'operator']) | bool
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))

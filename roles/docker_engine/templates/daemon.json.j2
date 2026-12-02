@@ -1,0 +1,14 @@
+{
+  "log-driver": "{{ baseline_docker_engine_log_driver }}",
+  "log-opts": {
+    "max-size": "{{ baseline_docker_engine_log_max_size }}",
+    "max-file": "{{ baseline_docker_engine_log_max_file }}"{% if baseline_docker_engine_log_labels | length > 0 %},
+    "labels": "{{ baseline_docker_engine_log_labels }}"{% endif %}
+  },
+  "live-restore": {{ baseline_docker_engine_live_restore | bool | lower }},
+  "userland-proxy": {{ baseline_docker_engine_userland_proxy | bool | lower }},
+  "iptables": {{ baseline_docker_engine_iptables | bool | lower }}{% if baseline_docker_engine_metrics_enabled | bool %},
+  "metrics-addr": "{{ baseline_docker_engine_metrics_address }}",
+  "experimental": true
+{% endif %}
+}

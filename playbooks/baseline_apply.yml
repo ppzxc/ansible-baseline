@@ -16,6 +16,16 @@
         name: common
       tags: [common, base]
 
+    - name: Apply Docker Engine
+      ansible.builtin.import_role:
+        name: docker_engine
+      tags: [docker, containers]
+
+    - name: Apply the FUNA Cluster environment files
+      ansible.builtin.import_role:
+        name: funa_env
+      tags: [funa, env]
+
     - name: Apply the security hardening
       ansible.builtin.import_role:
         name: security

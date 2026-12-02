@@ -1,0 +1,74 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: collections/requirements.yml
+driver:
+  name: docker
+platforms:
+  # systemd가 도는 Rocky 9 컨테이너 두 대. 하나는 funa_cluster 그룹 안, 하나는 밖이다. privileged는 쓰지 않는다.
+  - name: docker-rockylinux9-funa
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    command: /usr/sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    groups: [funa_cluster]
+    pre_build_image: true
+  - name: docker-rockylinux9-plain
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    command: /usr/sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+    ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/collections"
+  inventory:
+    group_vars:
+      all:
+        # 컨테이너에서는 dockerd를 띄우지 않는다. 패키지, 설정, 그룹, 디렉터리, 환경 파일만 본다.
+        baseline_docker_engine_live: false
+    host_vars:
+      docker-rockylinux9-funa:
+        # OpenBao 대신 쓰는 가짜 문서. 값은 모두 시험용이다.
+        baseline_funa_env_docs:
+          inventory/assets/docker-rockylinux9-funa:
+            description: molecule FUNA node
+            type: server
+            funa:
+              node_external_hostname: node.funa.example.com
+              node_external_wildcard_hostname: "*.node.funa.example.com"
+              notification_header: "[FUNA node]"
+              node_name: node
+          inventory/services/funa:
+            floating_hostname: vip.funa.example.com
+            health_check_uri: /health
+            service_name: funa
+            tz: Asia/Seoul
+            notification_smtp_from: a@funa.example.com
+            notification_smtp_host: smtp.funa.example.com
+            notification_smtp_port: 25
+            notification_smtp_to: b@funa.example.com
+            notification_smtp_username: user
+            notification_naver_works_bot_url: https://bot.funa.example.com/x
+          secrets/services/funa/proxy:
+            admin_token: molecule-admin-secret
+            db_password: molecule-db-secret
+          secrets/services/funa/vrrp:
+            notification_smtp_password: molecule-smtp-secret
+            notification_naver_works_bot_token: molecule-bot-secret
+          secrets/assets/docker-rockylinux9-funa/credentials/cloudflare:
+            type: api_token
+            token: molecule-cf-secret
+verifier:
+  name: ansible
