@@ -1,0 +1,22 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: collections/requirements.yml
+driver:
+  name: default
+platforms:
+  - name: ok
+  - name: noaccess
+  - name: excluded
+provisioner:
+  name: ansible
+  inventory:
+    links:
+      hosts: inventory/hosts.yml
+      group_vars: inventory/group_vars
+  playbooks:
+    converge: converge.yml
+verifier:
+  name: ansible
+  enabled: false

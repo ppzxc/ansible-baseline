@@ -21,11 +21,23 @@
         apply: "{{ baseline_apply | default(lookup('ansible.builtin.env', 'BASELINE_APPLY'), true) }}"
         inventory_hosts: "{{ baseline_inventory_hosts | default([]) }}"
       register: baseline_plan
+      tags: [always]
+
+    - name: Validate the selected hosts
+      ppzxc.baseline.baseline_admit:
+        hosts: "{{ baseline_plan.hosts }}"
+        known_hosts: "{{ groups['all'] }}"
+        group_names: "{{ groups.keys() | list }}"
+        allowed: "{{ groups.provision_allowed | default([]) }}"
+        excluded: "{{ groups.provision_excluded | default([]) }}"
+        max_hosts: "{{ provision_max_hosts | default(5) }}"
+      tags: [always]
 
     - name: Remember the decision
       ansible.builtin.set_fact:
         baseline_source: "{{ baseline_plan.source }}"
         baseline_check_only: "{{ baseline_plan.check_only }}"
+      tags: [always]
 
     - name: Add the selected hosts
       ansible.builtin.add_host:
@@ -35,6 +47,7 @@
       loop_control:
         label: "{{ item }}"
       changed_when: false
+      tags: [always]
 
     - name: State that a run without env targets is a preview
       ansible.builtin.debug:
@@ -42,6 +55,35 @@
           baseline preview ({{ baseline_plan.source }}): {{ baseline_plan.hosts | join(', ') }}.
           전체 적용은 baseline_apply=true 를 넘겨야 한다.
       when: baseline_plan.check_only | bool
+
+- name: Resolve admitted connections
+  hosts: baseline_targets
+  gather_facts: false
+  connection: local
+  vars:
+    baseline_key_path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ inventory_hostname }}.key"
+  tasks:
+    - name: Resolve the fake connection and drop the temporary key
+      when: baseline_fake_openbao is defined
+      tags: [always]
+      block:
+        - name: Resolve the fake connection
+          ppzxc.baseline.baseline_resolve:
+            asset: "{{ baseline_fake_openbao[inventory_hostname].asset | default({}) }}"
+            endpoints: "{{ baseline_fake_openbao[inventory_hostname].endpoints | default({}) }}"
+            credentials: "{{ baseline_fake_openbao[inventory_hostname].credentials | default({}) }}"
+          register: baseline_connection
+          no_log: true
+
+        - name: Publish the resolved user
+          ansible.builtin.set_fact:
+            ansible_user: "{{ baseline_connection.user }}"
+      always:
+        - name: Clean up the temporary key
+          ansible.builtin.file:
+            path: "{{ baseline_key_path }}"
+            state: absent
+          delegate_to: localhost
 
 - name: Preview OpenBao or inventory targets
   ansible.builtin.import_playbook: baseline_preview.yml
