@@ -1,0 +1,165 @@
+---
+- name: Verify Docker Engine
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Gather the installed packages
+      ansible.builtin.package_facts:
+
+    - name: Docker packages are installed
+      ansible.builtin.assert:
+        that: "['docker-ce', 'docker-ce-cli', 'containerd.io', 'docker-compose-plugin'] is subset(ansible_facts.packages.keys() | list)"
+
+    - name: The daemon configuration is valid for dockerd
+      ansible.builtin.command: dockerd --validate --config-file /etc/docker/daemon.json
+      changed_when: false
+
+    - name: Read the daemon configuration
+      ansible.builtin.slurp:
+        src: /etc/docker/daemon.json
+      register: daemon_raw
+
+    - name: The daemon is hardened
+      vars:
+        daemon: "{{ daemon_raw.content | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - daemon['live-restore'] is true
+          - daemon['userland-proxy'] is false
+          - daemon['metrics-addr'] == '127.0.0.1:9323'
+          - daemon['log-opts']['max-size'] == '50m'
+
+    - name: Read the management group and the service account
+      ansible.builtin.getent:
+        database: "{{ item }}"
+        key: "{{ 'dockermgmt' if item == 'group' else 'dockersvc' }}"
+      loop: [group, passwd]
+      loop_control:
+        label: "{{ item }}"
+
+    - name: The management group has gid 2000 and the service account has uid 2000
+      ansible.builtin.assert:
+        that:
+          - getent_group['dockermgmt'][1] == '2000'
+          - getent_passwd['dockersvc'][1] == '2000'
+
+    - name: The operator belongs to docker and dockermgmt
+      ansible.builtin.command: id -Gn baseline-admin
+      register: operator_groups
+      changed_when: false
+      failed_when: "'docker' not in operator_groups.stdout.split() or 'dockermgmt' not in operator_groups.stdout.split()"
+
+    - name: Stat the service directories
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: [/opt/services, /data, /backup]
+      register: service_dirs
+
+    - name: The service directories follow the layout standard
+      ansible.builtin.assert:
+        that:
+          - service_dirs.results[0].stat.mode == '2775'
+          - service_dirs.results[1].stat.mode == '2770'
+          - service_dirs.results[2].stat.mode == '2770'
+          - service_dirs.results[0].stat.pw_name == 'root'
+          - service_dirs.results[1].stat.pw_name == 'dockersvc'
+          - service_dirs.results | map(attribute='stat.gr_name') | unique | list == ['dockermgmt']
+
+    - name: Read the ACL of the service directories
+      ansible.builtin.command: getfacl --omit-header --absolute-names /opt/services /data /backup
+      register: acl
+      changed_when: false
+
+    - name: The management group has access and default ACLs
+      ansible.builtin.assert:
+        that:
+          - acl.stdout_lines | select('equalto', 'group:dockermgmt:rwx') | list | length == 3
+          - acl.stdout_lines | select('equalto', 'default:group:dockermgmt:rwx') | list | length == 3
+
+    - name: The convenience symlinks point at the service directories
+      ansible.builtin.stat:
+        path: "/home/baseline-admin/{{ item.name }}"
+      loop:
+        - {name: services, target: /opt/services}
+        - {name: data, target: /data}
+      loop_control:
+        label: "{{ item.name }}"
+      register: links
+      failed_when: not links.stat.islnk or links.stat.lnk_source != item.target
+
+- name: Verify the FUNA environment files on the group member
+  hosts: funa_cluster
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Stat the environment files
+      ansible.builtin.stat:
+        path: "/etc/funa-cluster/{{ item }}"
+      loop: [cluster.env, proxy.secrets.env, vrrp.secrets.env]
+      register: env_files
+
+    - name: The secret files are 0640 root:dockermgmt and the plain file is 0644 root:root
+      ansible.builtin.assert:
+        that:
+          - env_files.results | map(attribute='stat.exists') | list == [true, true, true]
+          - env_files.results[0].stat.mode == '0644'
+          - env_files.results[0].stat.gr_name == 'root'
+          - env_files.results[1].stat.mode == '0640'
+          - env_files.results[2].stat.mode == '0640'
+          - env_files.results[1].stat.pw_name == 'root'
+          - env_files.results[1].stat.gr_name == 'dockermgmt'
+          - env_files.results[2].stat.gr_name == 'dockermgmt'
+
+    - name: Read the plain environment file
+      ansible.builtin.slurp:
+        src: /etc/funa-cluster/cluster.env
+      register: cluster_env
+
+    - name: The plain file holds no secret
+      ansible.builtin.assert:
+        that:
+          - "'FUNA_NODE_NAME=node' in (cluster_env.content | b64decode)"
+          - "'secret' not in (cluster_env.content | b64decode)"
+
+    - name: The start-after-boot unit is enabled in multi-user.target
+      ansible.builtin.stat:
+        path: /etc/systemd/system/multi-user.target.wants/funa-vrrp-ensure.service
+      register: unit_link
+      failed_when: not unit_link.stat.islnk
+
+    - name: The keepalived directory is root-only now
+      ansible.builtin.stat:
+        path: /opt/services/vrrp/config
+      register: vrrp_dir
+
+    - name: The keepalived directory lost its group write
+      ansible.builtin.assert:
+        that: vrrp_dir.stat.mode == '0755'
+
+- name: Verify a host outside the FUNA group
+  hosts: all:!funa_cluster
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Stat what the FUNA role would create
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/funa-cluster
+        - /etc/profile.d/funa-cluster.sh
+        - /etc/systemd/system/funa-vrrp-ensure.service
+      register: funa_paths
+
+    - name: None of it exists
+      ansible.builtin.assert:
+        that: funa_paths.results | map(attribute='stat.exists') | unique | list == [false]
+
+    - name: The keepalived directory is left as it was
+      ansible.builtin.stat:
+        path: /opt/services/vrrp/config
+      register: untouched_dir
+
+    - name: It still has the group write bit
+      ansible.builtin.assert:
+        that: untouched_dir.stat.mode == '2775'

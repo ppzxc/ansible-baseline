@@ -26,10 +26,12 @@ site.yml                      진입점. playbooks/baseline.yml 을 import 한�
 playbooks/baseline.yml        서버 초기 구성 플레이
 roles/common/                 기본 OS 롤. 태그 common, base. 변수는 baseline_common_*
 docs/spec/                    명세 표. completion-marker.md 가 프로비저닝 완료 표식, audit-watch-keys.md 가 감사 감시 키다
+roles/docker_engine/          Docker Engine 롤. Engine, Compose 플러그인, daemon.json, dockermgmt 그룹과 디렉터리 규약. 태그 docker, containers. 변수는 baseline_docker_engine_*
+roles/funa_env/               FUNA Cluster 환경 파일 롤. funa_cluster 그룹 호스트에만 /etc/funa-cluster 를 만든다. 태그 funa, env. 변수는 baseline_funa_env_*
 roles/security/               보안 하드닝 롤. 태그 security, ssh, firewall, audit. 변수는 baseline_security_*
 roles/access_security/       접근 제어 롤. OpenBao SSH CA 신뢰, principals, Boundary 메타데이터. 태그 access, openbao, boundary, ssh-ca. 변수는 baseline_access_security_*
 scripts/firewalld-docker.sh   Docker 방화벽 CLI. test_firewalld_docker.sh 가 시험한다
-molecule/                     default는 진입 흐름, fast는 Rocky 9 컨테이너(Docker)에서 common, security, access_security 롤을 돈다,
+molecule/                     default는 진입 흐름, docker는 Rocky 9 컨테이너 두 대(FUNA 그룹 안과 밖)에서 docker_engine, funa_env 롤을 돈다(dockerd는 띄우지 않는다), fast는 Rocky 9 컨테이너(Docker)에서 common, security, access_security 롤을 돈다,
                               audit는 가짜 auditctl로 감사 규칙 배포·적재·재적재를 본다(커널 적재는 시험하지 않는다)
 inventory/hosts.yml           예시 인벤토리. 가명만 둔다
 inventory/group_vars          변수. 이름공간은 baseline_<롤>_* 이다
@@ -37,6 +39,14 @@ collections/requirements.yml  외부 컬렉션
 collections/ansible_collections/ppzxc/baseline/   인접 컬렉션
 tests/                        pytest
 ```
+
+## Docker와 FUNA
+
+`docker_engine` 롤은 `common` 뒤, `funa_env` 롤은 그 바로 뒤에 돈다. `dockermgmt` 그룹이 `docker_engine`에서 생기기 때문이다. `funa_env`는 인벤토리 그룹 `funa_cluster` 소속 호스트에만 `/etc/funa-cluster/`를 만든다. 비밀이 든 `proxy.secrets.env`와 `vrrp.secrets.env`는 `0640 root:dockermgmt`다.
+
+환경 파일의 원천은 호스트 변수 `baseline_funa_env_docs`다. 키는 실제 문서 경로(`inventory/assets/<호스트>`, `inventory/services/funa`, `secrets/services/funa/proxy`, `secrets/services/funa/vrrp`, `secrets/assets/<호스트>/credentials/cloudflare`)다. 문서나 필수 키가 빠진 호스트만 실패하고, 메시지에는 경로와 키 이름만 나온다. OpenBao를 읽어 이 변수를 채우는 연결은 이 롤 밖이다.
+
+`baseline_docker_engine_live`를 끄면 dockerd를 시작하거나 다시 시작하지 않는다. 컨테이너 시험용이다.
 
 ## 감사 규칙
 

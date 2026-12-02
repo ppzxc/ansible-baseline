@@ -1,0 +1,9 @@
+---
+# RHEL 계열 7 이상과 Debian 계열만 Docker CE 저장소가 있다. 태스크 대부분이 이 조건을 쓴다.
+_baseline_docker_engine_supported: >-
+  {{ ansible_facts['distribution_major_version'] | int >= 7 or ansible_facts['os_family'] == 'Debian' }}
+
+# 배포판별 Docker CE 저장소 주소.
+_baseline_docker_engine_rpm_url: >-
+  https://download.docker.com/linux/{{ 'rhel' if ansible_facts['distribution'] == 'RedHat' else 'centos' }}
+_baseline_docker_engine_deb_url: https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}

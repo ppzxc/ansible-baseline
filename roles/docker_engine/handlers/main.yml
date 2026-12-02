@@ -1,0 +1,8 @@
+---
+- name: Restart docker
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+  when:
+    - baseline_docker_engine_live | bool
+    - not (ansible_check_mode | default(false))

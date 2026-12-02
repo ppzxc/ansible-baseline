@@ -1,0 +1,12 @@
+---
+- name: Converge Docker Engine and the FUNA Cluster environment files
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_common_accounts:
+      - name: baseline-admin
+        tier: admin
+  roles:
+    - docker_engine
+    - funa_env
