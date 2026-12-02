@@ -1,0 +1,11 @@
+---
+- name: Require target_hosts
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Refuse a run that omits target_hosts
+      ansible.builtin.assert:
+        that:
+          - (target_hosts | default('') | string | trim | length) > 0
+        fail_msg: target_hosts is required

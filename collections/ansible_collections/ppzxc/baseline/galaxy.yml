@@ -1,0 +1,16 @@
+---
+namespace: "ppzxc"
+name: "baseline"
+readme: README.md
+version: 0.1.0
+authors:
+  - ppzxc
+description: 서버 초기 구성 롤
+license:
+  - GPL-3.0-or-later
+tags:
+  - infrastructure
+  - baseline
+repository: https://github.com/ppzxc/ansible-baseline
+build_ignore:
+  - "**/__pycache__"

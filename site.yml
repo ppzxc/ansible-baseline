@@ -1,0 +1,3 @@
+---
+- name: Baseline
+  ansible.builtin.import_playbook: playbooks/baseline.yml
