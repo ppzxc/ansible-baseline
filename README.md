@@ -58,8 +58,8 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 | `provision_allowed` | 적용을 허용하는 호스트. 비어 있으면 전부 거부한다 |
 | `provision_excluded` | 적용을 막는 호스트. `provision_allowed`보다 우선한다 |
 | `funa_cluster` | FUNA Cluster 소속. 이 호스트에만 `/etc/funa-cluster/`를 만든다 |
-| `firewall_unmanaged` | 방화벽을 관리하지 않는 호스트. 방화벽 입력이 바뀌어도 설정이 그대로다 |
-| `servers`, `loadbalancers` | 노드 역할(`NODE_ROLE`)을 정한다. 기본값은 두지 않는다. 둘 다 아니면 `server`다 |
+| `firewall_unmanaged` | 방화벽을 관리하지 않는 호스트. 방화벽 태스크를 모두 건너뛰어 입력이 바뀌어도 설정이 그대로다 |
+| `servers`, `loadbalancers` 같은 역할 그룹 | 노드 역할(`NODE_ROLE`)은 호스트가 속한 그룹 중 `all`과 선택·관리용 그룹(`provision_*`, `firewall_*`, `funa_cluster`, `setup_*`, `host_agents_*`, `host_audit_*`, `agents_only`)을 뺀 첫 그룹 이름이다. 기본 역할 그룹은 두지 않고, 없으면 `server`다 |
 
 호스트 변수 `raw_provisioning_path`(true/false)는 CentOS 6/7 raw 경로를 강제하거나 끈다. 없으면 `/etc/redhat-release`로 판별한다. 아래 Raw Provisioning Path 절을 본다.
 
@@ -75,7 +75,8 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 - **방화벽이 막았다.** 콘솔에서 방화벽 규칙을 확인하고 필요한 포트를 `baseline_security_firewall_allowed_tcp_ports`에 더한다. 방화벽을 건드리지 않아야 하는 호스트는 `firewall_unmanaged` 그룹에 넣는다.
 - **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
 - **FUNA 비밀이 빠졌다.** 그 호스트만 환경 파일을 만들기 전에 실패하고, 메시지에는 문서 경로와 키 이름만 나온다. OpenBao 문서를 채운 뒤 `--tags funa,env`로 다시 적용한다. 비밀 env 파일은 `0640 root:dockermgmt`다. 소유나 권한이 다르면 같은 태그로 다시 적용한다.
-- **시크릿 파일 권한이 틀렸다.** 위 FUNA 환경 파일과 같다. 시크릿 태스크는 `no_log`라 출력에 값이 없다.
+- **시크릿 파일 권한이 틀렸다.** 호스트에서 `stat -c '%a %U:%G' /etc/funa-cluster/*.secrets.env`로 `640 root:dockermgmt`인지 본다. 다르면 손으로 고치지 말고 `--tags funa,env`로 다시 적용한다. 그룹 `dockermgmt`가 없으면 `docker_engine`이 먼저 돌아야 한다(`--tags docker,funa,env`). 시크릿 태스크는 `no_log`라 출력에 값이 없다.
+- **관리 계정으로 접속이 안 된다.** 서버 초기 구성이 끝났다는 표식은 Automation Identity로 관리 계정 SSH 접속이 되는 것이다. 접속이 안 되면 그 호스트는 아직 끝나지 않은 것이고, 접속 해석은 최초 접속 계정(`bootstrap_credential`)을 쓴다. 계정과 키는 `common` 롤(`--tags common`)이 만든다. 접속 정보가 없는 Asset 문서는 `[ACCESS-MISSING]`으로 실패한다.
 
 ## 명세와 검증
 

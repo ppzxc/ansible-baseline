@@ -32,8 +32,8 @@ _Avoid_: enabled
 `[ABC-NNN]` 형식. 태스크 이름과 `docs/spec/<롤>.md` 표를 잇는 키. `scripts/validate_specs.py`가 1:1을 본다
 
 **서버 초기 구성**:
-호스트를 운영에 쓰기 전에 기본 OS, 계정, SSH, 방화벽, 감사, 접근 제어를 맞추는 일. 이 저장소의 롤이 한다. 끝난 뒤에 에이전트 설치가 온다
-_Avoid_: 프로비저닝 일반, 배포
+**베이스라인**과 같은 말이다. 호스트를 운영에 쓰기 전에 기본 OS, 계정, SSH, 방화벽, 감사, 접근 제어를 맞추는 일에 이 이름을 쓴다. 끝난 뒤에 에이전트 설치가 온다
+_Avoid_: 배포
 
 **Raw Provisioning Path**:
 python3가 없는 CentOS 6/7 호스트용 경로. `ansible.builtin.raw`로 같은 설정을 맞춘다. `raw_provisioning_path`가 있으면 그 값이, 없으면 `/etc/redhat-release`가 판별한다. `--check`에서는 변경 태스크를 건너뛴다

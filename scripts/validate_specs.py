@@ -15,6 +15,7 @@ import re
 import sys
 from collections import defaultdict
 from pathlib import Path
+from typing import NamedTuple
 
 ROOT = Path(__file__).resolve().parent.parent
 # 명세 표 파일. 롤 이름과 문서 이름의 대응이다.
@@ -32,8 +33,21 @@ ID_TOKEN = re.compile(r"\b(?:COMMON|SEC|ACC|DOC|FUNA)-\d{3}(?:-[A-Z]+)?\b")
 LINK = re.compile(r"^(unit|molecule:[a-z_]+)$")
 
 
-def doc_rows(root: Path) -> tuple[dict[str, tuple[str, str, str]], list[str]]:
-    rows: dict[str, tuple[str, str, str]] = {}
+class DocRow(NamedTuple):
+    name: str
+    link: str
+    role: str
+    file: str
+
+
+class TaskRow(NamedTuple):
+    name: str
+    role: str
+    file: str
+
+
+def doc_rows(root: Path) -> tuple[dict[str, DocRow], list[str]]:
+    rows: dict[str, DocRow] = {}
     errors: list[str] = []
     for role, name in ROLE_DOCS.items():
         path = root / "docs" / "spec" / name
@@ -46,15 +60,15 @@ def doc_rows(root: Path) -> tuple[dict[str, tuple[str, str, str]], list[str]]:
                 continue
             spec_id = match["id"]
             if spec_id in rows:
-                errors.append(f"[DUPLICATE DOC ID] {spec_id} ({name}, {rows[spec_id][2]})")
+                errors.append(f"[DUPLICATE DOC ID] {spec_id} ({name}, {rows[spec_id].file})")
             else:
-                rows[spec_id] = (match["name"], match["link"], role)
+                rows[spec_id] = DocRow(match["name"], match["link"], role, name)
     return rows, errors
 
 
-def task_ids(root: Path) -> tuple[dict[str, tuple[str, str, str]], list[str]]:
-    """`{id: (이름, 롤, 태스크 파일)}`."""
-    tasks: dict[str, tuple[str, str, str]] = {}
+def task_ids(root: Path) -> tuple[dict[str, TaskRow], list[str]]:
+    """`{id: TaskRow}`."""
+    tasks: dict[str, TaskRow] = {}
     errors: list[str] = []
     for path in sorted((root / "roles").glob("*/tasks/*.yml")):
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -63,13 +77,13 @@ def task_ids(root: Path) -> tuple[dict[str, tuple[str, str, str]], list[str]]:
                 continue
             spec_id = match["id"]
             if spec_id in tasks:
-                errors.append(f"[DUPLICATE CODE ID] {spec_id} ({path.name}, {tasks[spec_id][2]})")
+                errors.append(f"[DUPLICATE CODE ID] {spec_id} ({path.name}, {tasks[spec_id].file})")
             else:
-                tasks[spec_id] = (match["name"], path.parent.parent.name, path.name)
+                tasks[spec_id] = TaskRow(match["name"], path.parent.parent.name, path.name)
     return tasks, errors
 
 
-def test_refs(root: Path) -> dict[str, set[str]]:
+def collect_test_refs(root: Path) -> dict[str, set[str]]:
     refs: dict[str, set[str]] = defaultdict(set)
     files = [*sorted((root / "tests").glob("*.py")), *sorted((root / "molecule").glob("*/verify*.yml"))]
     for path in files:
@@ -109,7 +123,7 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[tuple[str, str, str]]]:
     docs, errors = doc_rows(root)
     tasks, code_errors = task_ids(root)
     errors += code_errors
-    refs = test_refs(root)
+    refs = collect_test_refs(root)
     coverage = scenario_coverage(root)
     for spec_id in sorted(set(docs) | set(tasks)):
         in_docs, in_code = spec_id in docs, spec_id in tasks
@@ -117,14 +131,16 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[tuple[str, str, str]]]:
             errors.append(f"[MISSING IN CODE] {spec_id} 은(는) 명세 표에 있지만 태스크 이름에 없습니다")
             continue
         if in_code and not in_docs:
-            errors.append(f"[MISSING IN DOCS] {spec_id} 은(는) 태스크({tasks[spec_id][1]})에 있지만 명세 표에 없습니다")
+            errors.append(
+                f"[MISSING IN DOCS] {spec_id} 은(는) 태스크({tasks[spec_id].role})에 있지만 명세 표에 없습니다"
+            )
             continue
-        doc_name, link, doc_role = docs[spec_id]
-        name, role, file = tasks[spec_id]
-        if doc_name != name:
-            errors.append(f"[NAME MISMATCH] {spec_id}: 표 '{doc_name}' / 태스크 '{name}'")
-        if doc_role != role:
-            errors.append(f"[ROLE MISMATCH] {spec_id}: 표는 {doc_role}, 태스크는 {role}")
+        doc, task = docs[spec_id], tasks[spec_id]
+        link, role, file = doc.link, task.role, task.file
+        if doc.name != task.name:
+            errors.append(f"[NAME MISMATCH] {spec_id}: 표 '{doc.name}' / 태스크 '{task.name}'")
+        if doc.role != role:
+            errors.append(f"[ROLE MISMATCH] {spec_id}: 표는 {doc.role}, 태스크는 {role}")
         if not LINK.match(link):
             errors.append(f"[BAD LINK] {spec_id}: 검증 열은 unit 또는 molecule:<시나리오>여야 합니다 ('{link}')")
         elif link == "unit":
@@ -141,7 +157,7 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[tuple[str, str, str]]]:
         for token, files in sorted(refs.items())
         if token not in docs
     ]
-    matrix = [(spec_id, docs[spec_id][2], docs[spec_id][1]) for spec_id in sorted(docs)]
+    matrix = [(spec_id, docs[spec_id].role, docs[spec_id].link) for spec_id in sorted(docs)]
     return errors, matrix
 
 
