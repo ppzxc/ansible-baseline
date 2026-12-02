@@ -95,7 +95,7 @@ def test_connection_returns_the_admin_username() -> None:
         {"ssh": {"address": "192.0.2.10", "port": 22}},
         {"admin": {"username": "baseline-admin", "password": PLANTED}},
     )
-    assert plan == {"user": "baseline-admin", "address": "192.0.2.10", "port": 22}
+    assert plan == {"user": "baseline-admin", "address": "192.0.2.10", "port": 22, "mode": "identity"}
     assert PLANTED not in str(plan)
 
 

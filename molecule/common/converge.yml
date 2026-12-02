@@ -1,0 +1,20 @@
+---
+- name: Converge the base OS
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_common_removed_users: [stale-user]
+    baseline_common_accounts:
+      - name: baseline-admin
+        tier: admin
+        comment: Baseline test admin
+        keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne baseline-one"
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo baseline-two"
+        revoked_keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo rotated"
+      - name: baseline-user
+        tier: user
+  roles:
+    - common

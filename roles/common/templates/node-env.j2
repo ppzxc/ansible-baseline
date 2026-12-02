@@ -1,0 +1,24 @@
+{#- 두 파일이 한 틀이다. /etc/profile.d는 baseline_common_export를 "export "로 넘기고, /etc/environment는 비운다. -#}
+{% set node = baseline_common_node %}
+{% set short = node.short_hostname | default(inventory_hostname.split('.')[0]) %}
+{% set net = ansible_facts.get('default_ipv4') or {} %}
+{% set subdomain = node.internal_subdomain | default('internal') %}
+{% set admins = baseline_common_accounts | selectattr('tier', 'defined') | selectattr('tier', 'equalto', 'admin') | map(attribute='name') | list %}
+{% set names = baseline_common_accounts | map(attribute='name') | list %}
+# Managed by Ansible - baseline common node environment
+{{ baseline_common_export }}NODE_NAME="{{ short }}"
+{{ baseline_common_export }}NODE_HOSTNAME="{{ node.external_hostname | default(inventory_hostname) }}"
+{{ baseline_common_export }}NODE_INTERNAL_HOSTNAME="{{ node.internal_hostname | default((short ~ '.' ~ subdomain ~ '.' ~ (inventory_hostname.split('.')[1:] | join('.'))) if subdomain | length > 0 else inventory_hostname) }}"
+{{ baseline_common_export }}NODE_WILDCARD_HOSTNAME="{{ node.wildcard_hostname | default('*.' ~ node.external_hostname | default(inventory_hostname)) }}"
+
+{{ baseline_common_export }}NODE_PRIMARY_IPV4="{{ node.primary_ipv4 | default(net.get('address', ansible_host | default(''))) }}"
+{{ baseline_common_export }}NODE_INTERFACE="{{ node.interface | default(net.get('interface', 'bond0')) }}"
+{{ baseline_common_export }}NODE_GATEWAY="{{ node.gateway | default(net.get('gateway', '')) }}"
+{{ baseline_common_export }}NODE_ENV="{{ node.env | default('production') }}"
+{{ baseline_common_export }}NODE_IDC="{{ node.idc | default('main') }}"
+{{ baseline_common_export }}NODE_ROLE="{{ node.role | default(group_names | ppzxc.baseline.node_role_from_groups) }}"
+{{ baseline_common_export }}NODE_ADMIN_USER="{{ (admins + names + [''])[0] }}"
+{{ baseline_common_export }}NODE_SSH_PORT="{{ node.ssh_port | default(22) }}"
+{% for k, v in baseline_common_custom_environment.items() %}
+{{ baseline_common_export }}{{ k }}="{{ v }}"
+{% endfor %}

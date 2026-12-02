@@ -49,9 +49,13 @@ def resolve_connection(
     asset: Mapping[str, Any],
     endpoints: Mapping[str, Any],
     credentials: Mapping[str, Any],
+    *,
+    admin_ready: bool = True,
 ) -> dict[str, Any]:
-    """ssh 엔드포인트와 관리 자격 증명에서 접속 사실만 고른다.
+    """ssh 엔드포인트와 계정에서 접속 사실만 고른다.
 
+    `admin_ready`는 Automation Identity로 관리 계정 SSH 접속이 되는지다(프로비저닝 완료 표식).
+    참이면 `identity`로 관리 계정을 쓰고, 거짓이면 `bootstrap_credential`의 `bootstrap`이다.
     access 절이 없으면 `[ACCESS-MISSING]`이다. 실패 메시지에는 비밀 값을 넣지 않는다.
     """
     access = asset.get("access") if isinstance(asset, Mapping) else None
@@ -60,7 +64,7 @@ def resolve_connection(
     endpoint = endpoints.get("ssh") if isinstance(endpoints, Mapping) else None
     if not isinstance(endpoint, Mapping):
         raise SelectError("[ACCESS-MISSING] ssh 엔드포인트가 없습니다")
-    cred_name = access.get("admin_credential")
+    cred_name = access.get("admin_credential" if admin_ready else "bootstrap_credential")
     credential = credentials.get(cred_name) if isinstance(credentials, Mapping) and isinstance(cred_name, str) else None
     username = credential.get("username") if isinstance(credential, Mapping) else None
     address = endpoint.get("address")
@@ -68,4 +72,4 @@ def resolve_connection(
     username_ok = isinstance(username, str) and username.strip() != ""
     if not username_ok or not isinstance(address, str) or not isinstance(port, int):
         raise SelectError("[ACCESS-MISSING] ssh 접속 사실이 없습니다")
-    return {"user": username, "address": address, "port": port}
+    return {"user": username, "address": address, "port": port, "mode": "identity" if admin_ready else "bootstrap"}

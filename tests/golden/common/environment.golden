@@ -1,0 +1,23 @@
+
+
+
+
+
+
+# Managed by Ansible - baseline common node environment
+NODE_NAME="host-a"
+NODE_HOSTNAME="host-a.dc.example.com"
+NODE_INTERNAL_HOSTNAME="host-a.internal.dc.example.com"
+NODE_WILDCARD_HOSTNAME="*.host-a.dc.example.com"
+
+NODE_PRIMARY_IPV4="192.0.2.10"
+NODE_INTERFACE="eth0"
+NODE_GATEWAY="192.0.2.1"
+NODE_ENV="production"
+NODE_IDC="main"
+NODE_ROLE="servers"
+NODE_ADMIN_USER="admin-a"
+NODE_SSH_PORT="22"
+
+FOO="bar"
+

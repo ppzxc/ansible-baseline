@@ -1,0 +1,31 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: collections/requirements.yml
+driver:
+  name: docker
+platforms:
+  # systemd가 도는 Rocky 9 컨테이너. 호스트 커널과 시계를 바꾸지 않도록 privileged는 쓰지 않는다.
+  - name: common-rockylinux9
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    command: /usr/sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+    ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/collections"
+  inventory:
+    group_vars:
+      all:
+        # 컨테이너는 호스트 커널과 시계를 공유한다. sysctl 반영과 chrony 시작은 건너뛰고 설정과 enable만 본다.
+        baseline_common_live: false
+verifier:
+  name: ansible

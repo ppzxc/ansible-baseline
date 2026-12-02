@@ -1,0 +1,6 @@
+---
+# 계정 입력과 이번 실행에서 지울 계정을 한 목록으로 합친다. 지울 계정은 state absent 항목이라 같은 태스크가 지운다.
+_baseline_common_accounts: >-
+  {{ baseline_common_accounts
+  + (baseline_common_removed_users | ppzxc.baseline.removed_users(baseline_common_accounts | map(attribute='name') | list)
+     | map('community.general.dict_kv', 'name') | map('combine', {'state': 'absent'}) | list) }}
