@@ -10,6 +10,32 @@
         cmd: ssh-keygen -q -t ed25519 -N "" -C baseline-fast -f {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_ed25519
         creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_ed25519"
 
+    - name: Create the SSH CA key pair
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N "" -C baseline-ca -f {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ca
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ca"
+    - name: Create a user key that only a CA certificate can authorize
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N "" -C baseline-cert -f {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_cert
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_cert"
+    - name: Sign it with principal admin
+      ansible.builtin.command:
+        cmd: >-
+          ssh-keygen -q -s {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ca -I baseline-cert -n admin -V +1d
+          {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_cert.pub
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_cert-cert.pub"
+    - name: Sign another with a principal the host does not map
+      ansible.builtin.command:
+        cmd: >-
+          ssh-keygen -q -t ed25519 -N "" -C baseline-wrong -f {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_wrong
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_wrong"
+    - name: Sign the wrong-principal key
+      ansible.builtin.command:
+        cmd: >-
+          ssh-keygen -q -s {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/ca -I baseline-wrong -n stranger -V +1d
+          {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_wrong.pub
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_wrong-cert.pub"
+
 - name: Prepare the container
   hosts: all
   gather_facts: false

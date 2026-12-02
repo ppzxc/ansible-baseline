@@ -1,5 +1,5 @@
 ---
-- name: Converge the base OS and the security hardening
+- name: Converge the base OS, the security hardening and the access control
   hosts: all
   gather_facts: true
   become: true
@@ -25,9 +25,12 @@
     baseline_security_firewall_dmz_ports: [9100/tcp]
     baseline_security_ssh_allowed_source_ips: [198.51.100.0/24]
     baseline_security_ssh_source_allowed: [198.51.100.0/24]
+    baseline_access_security_ssh_ca_public_key: >-
+      {{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') ~ '/ca.pub') | trim }}
   roles:
     - common
     - security
+    - access_security
 
 # firewall_unmanaged 호스트는 방화벽 입력이 바뀌어도 방화벽 설정이 그대로다.
 - name: Reapply with changed firewall inputs on an unmanaged host

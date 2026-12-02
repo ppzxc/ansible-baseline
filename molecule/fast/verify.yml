@@ -40,6 +40,54 @@
       register: root_login
       changed_when: false
       failed_when: root_login.rc == 0
+    - name: Copy the CA-signed keys into the container
+      ansible.builtin.copy:
+        src: "{{ eph }}/{{ item }}"
+        dest: "/tmp/baseline-{{ item }}"
+        mode: "0600"
+        owner: root
+      loop: [id_cert, id_cert-cert.pub, id_wrong, id_wrong-cert.pub]
+      vars:
+        eph: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}"
+    - name: A certificate with a mapped principal logs in without an authorized key
+      ansible.builtin.command: >-
+        ssh -i /tmp/baseline-id_cert -o CertificateFile=/tmp/baseline-id_cert-cert.pub -o IdentitiesOnly=yes -o BatchMode=yes
+        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null baseline-admin@localhost id -un
+      register: cert_login
+      changed_when: false
+      failed_when: cert_login.stdout | trim != "baseline-admin"
+    - name: A certificate with an unmapped principal is refused
+      ansible.builtin.command: >-
+        ssh -i /tmp/baseline-id_wrong -o CertificateFile=/tmp/baseline-id_wrong-cert.pub -o IdentitiesOnly=yes -o BatchMode=yes
+        -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null baseline-admin@localhost true
+      register: wrong_login
+      changed_when: false
+      failed_when: wrong_login.rc == 0
+    - name: Read the effective sshd CA settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: sshd_ca
+      changed_when: false
+    - name: Sshd trusts the CA although the source restriction block exists
+      ansible.builtin.assert:
+        that:
+          - "'trustedusercakeys /etc/ssh/trusted-user-ca-keys.pem' in sshd_ca.stdout_lines"
+          - "'authorizedprincipalsfile /etc/ssh/auth_principals/%u' in sshd_ca.stdout_lines"
+    - name: Read the principals files and the Boundary metadata
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: [/etc/ssh/auth_principals/baseline-admin, /etc/ssh/auth_principals/baseline-user, /etc/boundary/node-metadata.json]
+      register: access_files
+    - name: Only the admin account has a principals file
+      ansible.builtin.assert:
+        that:
+          - access_files.results[0].stat.exists
+          - not access_files.results[1].stat.exists
+          - access_files.results[2].stat.exists
+    - name: Remove the test keys
+      ansible.builtin.file:
+        path: "/tmp/baseline-{{ item }}"
+        state: absent
+      loop: [id_cert, id_cert-cert.pub, id_wrong, id_wrong-cert.pub]
     - name: Remove the test key
       ansible.builtin.file:
         path: /tmp/baseline-fast.key

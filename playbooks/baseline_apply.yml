@@ -20,3 +20,8 @@
       ansible.builtin.import_role:
         name: security
       tags: [security]
+
+    - name: Apply the access control
+      ansible.builtin.import_role:
+        name: access_security
+      tags: [access, openbao, boundary, security, ssh-ca]

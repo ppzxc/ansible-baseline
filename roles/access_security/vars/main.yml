@@ -1,0 +1,10 @@
+---
+# 내부 파생 값. 외부에서 바꾸지 않는다.
+# CentOS 6의 OpenSSH 5.3은 TrustedUserCAKeys를 지원하지 않는다. 그 호스트는 CA 줄을 만들지 않고 오프라인 break-glass 키만 쓴다.
+_baseline_access_security_legacy_ssh: >-
+  {{ ansible_facts['distribution'] | default('') == 'CentOS' and ansible_facts['distribution_major_version'] | default('0') | int <= 6 }}
+_baseline_access_security_ca_active: >-
+  {{ baseline_access_security_enabled | bool and baseline_access_security_ssh_ca_enabled | bool
+  and baseline_access_security_ssh_ca_public_key | length > 0 and not _baseline_access_security_legacy_ssh | bool }}
+_baseline_access_security_boundary_active: >-
+  {{ baseline_access_security_enabled | bool and baseline_access_security_boundary_enabled | bool }}
