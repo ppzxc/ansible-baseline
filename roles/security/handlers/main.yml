@@ -65,3 +65,50 @@
     executable: /bin/bash
   changed_when: false
   when: ansible_facts['service_mgr'] == "systemd"
+
+# 감사 규칙 적재. 서비스를 재시작하지 않는다: systemd의 auditd 유닛은 RefuseManualStop=yes라 서비스 모듈의 restart를 거부한다.
+# `augenrules --load`는 rules.d/*.rules를 합쳐 재시작 없이 적재하고, 실패(종료 코드)는 플레이를 실패시킨다.
+# 종료 코드만 믿지 않도록 바로 아래 두 핸들러가 적재 결과를 다시 읽어 확인한다. `--load`는 합친 파일이 이미 최신이어도 적재한다.
+# audit 도구가 없거나 커널 audit을 조회할 수 없는 호스트(SEC-082)는 건너뛴다.
+- name: Load audit rules
+  ansible.builtin.command: augenrules --load
+  register: baseline_security_auditd_load_result
+  changed_when: true
+  when: baseline_security_audit_tools_probe.rc | default(1) == 0
+
+# --check에서는 위 핸들러가 실행되지 않으므로 확인도 하지 않는다(확인하면 적재하지 않은 호스트가 실패한다).
+- name: Read the loaded audit rules after loading (read-only)
+  ansible.builtin.shell: "{{ _baseline_security_audit_loaded_probe_cmd }}"
+  args:
+    executable: /bin/sh
+  listen: Load audit rules
+  register: baseline_security_audit_reloaded_probe
+  changed_when: false
+  when:
+    - not ansible_check_mode
+    - baseline_security_audit_tools_probe.rc | default(1) == 0
+
+# 메시지에는 건수와 키 이름만 싣는다(watch 경로에 시크릿 파일 경로가 있어 실행 로그에 남기지 않는다). 경로가 담긴 목록은 audit_rules_probe_drift.
+- name: Fail when the loaded audit rules still differ from the declared rules
+  ansible.builtin.assert:
+    that:
+      - >-
+        (baseline_security_audit_reloaded_probe.stdout | default('')
+        | ppzxc.baseline.audit_rules_probe_drift(baseline_security_audit_rules_declared)) | length == 0
+    fail_msg: >-
+      감사 규칙을 적재했지만 커널의 규칙이 배포한 파일과 다르다(재부팅이 필요할 수 있다, 예: 규칙 잠금 -e 2):
+      {{ baseline_security_audit_reloaded_probe.stdout | default('') | ppzxc.baseline.audit_rules_drift_summary(baseline_security_audit_rules_declared) }}
+    quiet: true
+  listen: Load audit rules
+  vars:
+    baseline_security_audit_rules_declared: "{{ lookup('ansible.builtin.template', 'audit.rules.j2') }}"
+  # 위 읽기가 실제로 실행된 경우만 확인한다. check 모드에서는 읽기가 건너뛰어진다.
+  when: not (baseline_security_audit_reloaded_probe.skipped | default(true))
+
+# auditd.conf의 로테이션 값은 HUP(reload)로 읽는다. 시스템 서비스는 restart를 거부하므로 reload만 쓴다.
+- name: Reload auditd
+  ansible.builtin.service:
+    name: auditd
+    state: reloaded
+  failed_when: false
+  when: baseline_security_live | bool

@@ -1,0 +1,121 @@
+---
+- name: Verify the auditd rules
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_common_accounts:
+      - name: audit-admin
+        tier: admin
+        keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne audit-one"
+    baseline_security_audit_watch_paths:
+      - /srv/example-app.secrets.env
+      - /srv/example-missing.secrets.env
+    rules_file: /etc/audit/rules.d/overseer.rules
+    loaded_file: /var/lib/fake-auditctl/loaded
+  tasks:
+    - name: Read the deployed rules and the loaded rules
+      ansible.builtin.slurp:
+        src: "{{ item }}"
+      loop: ["{{ rules_file }}", "{{ loaded_file }}"]
+      register: first
+    - name: The rules file is private and carries only the existing paths
+      ansible.builtin.assert:
+        that:
+          - "'-w /srv/example-app.secrets.env -p rwa -k secret_access' in (first.results[0].content | b64decode)"
+          - "'example-missing' not in (first.results[0].content | b64decode)"
+          - "'-w /home/audit-admin/.ssh/authorized_keys -p wa -k ssh_keys' in (first.results[0].content | b64decode)"
+          - "'-w /etc/audit/ -p wa -k audit_config' in (first.results[0].content | b64decode)"
+          # 이 컨테이너에는 /etc/firewalld/가 없다: 없는 경로는 규칙에 싣지 않는다.
+          - "'firewall_config' not in (first.results[0].content | b64decode)"
+    - name: The rules were loaded through augenrules and the loaded state matches the file
+      ansible.builtin.assert:
+        that:
+          - "'-w /srv/example-app.secrets.env -p rwa -k secret_access' in (first.results[1].content | b64decode)"
+          - "'-k var_log_delete' in (first.results[1].content | b64decode)"
+    - name: Read the rotation limits
+      ansible.builtin.command: grep -E '^(max_log_file|num_logs) ' /etc/audit/auditd.conf
+      register: rotation
+      changed_when: false
+    - name: The rotation limits are set
+      ansible.builtin.assert:
+        that:
+          - "'max_log_file = 50' in rotation.stdout_lines"
+          - "'num_logs = 10' in rotation.stdout_lines"
+
+    # 규칙을 바꾸면 다시 적재한다.
+    - name: Change the watched paths and apply again
+      ansible.builtin.include_role:
+        name: security
+        tasks_from: audit.yml
+      vars:
+        baseline_security_audit_watch_paths:
+          - /srv/example-app.secrets.env
+          - /srv/example-other.secrets.env
+    - name: Run the notified handlers now
+      ansible.builtin.meta: flush_handlers
+    - name: Read the loaded rules after the change
+      ansible.builtin.slurp:
+        src: "{{ loaded_file }}"
+      register: after_change
+    - name: The new path is loaded
+      ansible.builtin.assert:
+        that:
+          - "'-w /srv/example-other.secrets.env -p rwa -k secret_access' in (after_change.content | b64decode)"
+
+    # 파일이 최신이어도 적재된 규칙이 낡았으면 다시 적재한다.
+    - name: Make the loaded rules stale
+      ansible.builtin.copy:
+        content: "-w /etc/passwd -p wa -k identity\n"
+        dest: "{{ loaded_file }}"
+        mode: "0644"
+    - name: Apply the same rules again
+      ansible.builtin.include_role:
+        name: security
+        tasks_from: audit.yml
+      vars:
+        baseline_security_audit_watch_paths:
+          - /srv/example-app.secrets.env
+          - /srv/example-other.secrets.env
+    - name: Run the notified handlers now
+      ansible.builtin.meta: flush_handlers
+    - name: Read the loaded rules after the repair
+      ansible.builtin.slurp:
+        src: "{{ loaded_file }}"
+      register: after_repair
+    - name: The stale loaded state was repaired
+      ansible.builtin.assert:
+        that:
+          - "'-k var_log_delete' in (after_repair.content | b64decode)"
+          - "'-w /srv/example-other.secrets.env -p rwa -k secret_access' in (after_repair.content | b64decode)"
+
+    # --check는 규칙 파일도 적재 상태도 바꾸지 않는다.
+    - name: Hash the rules file and the loaded state
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop: ["{{ rules_file }}", "{{ loaded_file }}"]
+      register: before_check
+    - name: Apply different paths in check mode
+      check_mode: true
+      block:
+        - name: Include the audit tasks
+          ansible.builtin.include_role:
+            name: security
+            tasks_from: audit.yml
+          vars:
+            baseline_security_audit_watch_paths: [/srv/example-app.secrets.env]
+        - name: Run the notified handlers now
+          ansible.builtin.meta: flush_handlers
+    - name: Hash them again
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop: ["{{ rules_file }}", "{{ loaded_file }}"]
+      register: after_check
+    - name: Check mode changed neither
+      ansible.builtin.assert:
+        that:
+          - before_check.results[0].stat.checksum == after_check.results[0].stat.checksum
+          - before_check.results[1].stat.checksum == after_check.results[1].stat.checksum

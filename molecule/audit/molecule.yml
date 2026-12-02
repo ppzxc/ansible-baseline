@@ -1,0 +1,31 @@
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: collections/requirements.yml
+driver:
+  name: docker
+platforms:
+  # systemd가 도는 Rocky 9 컨테이너. 커널 audit을 쓰지 않으므로 privileged는 쓰지 않는다.
+  - name: audit-rockylinux9
+    image: geerlingguy/docker-rockylinux9-ansible:latest
+    command: /usr/sbin/init
+    cgroupns_mode: host
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+    tmpfs:
+      - /run
+      - /tmp
+    pre_build_image: true
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
+    ANSIBLE_COLLECTIONS_PATH: "${MOLECULE_PROJECT_DIRECTORY}/collections"
+  inventory:
+    group_vars:
+      all:
+        # 컨테이너는 호스트 커널을 공유한다. auditd를 시작하거나 reload하지 않고 enable만 본다.
+        baseline_security_live: false
+verifier:
+  name: ansible
