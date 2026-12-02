@@ -1,6 +1,15 @@
 ---
 # 내부 파생 값. 외부에서 바꾸지 않는다.
 _baseline_security_ssh_port: "{{ baseline_security_ssh_port | string }}"
+# sshd_config 지시어. 현대 경로(SEC-001)와 raw 경로(SEC-025)가 같은 목록을 쓴다.
+_baseline_security_ssh_directives:
+  - { regexp: '^#?Port', line: "Port {{ baseline_security_ssh_port }}" }
+  - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ baseline_security_ssh_permit_root_login }}" }
+  - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ baseline_security_ssh_password_authentication }}" }
+  - { regexp: '^#?PubkeyAuthentication', line: "PubkeyAuthentication {{ baseline_security_ssh_pubkey_authentication }}" }
+  - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ baseline_security_ssh_max_auth_tries }}" }
+  - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ baseline_security_ssh_client_alive_interval }}" }
+  - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ baseline_security_ssh_client_alive_count_max }}" }
 # ssh_port를 출발지 제한으로 열 때는 일반 TCP 포트 목록에서 뺀다.
 _baseline_security_tcp_ports: >-
   {{ baseline_security_firewall_allowed_tcp_ports | map('string') | list

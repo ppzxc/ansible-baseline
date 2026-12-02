@@ -1,0 +1,12 @@
+---
+# playbooks/baseline.yml이 대상 선택 뒤에 남기는 값만 흉내 내고, 실제 적용 플레이를 그대로 돈다.
+- name: Record the run source
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Remember where the targets came from
+      ansible.builtin.set_fact:
+        baseline_source: molecule
+
+- name: Apply the raw path
+  ansible.builtin.import_playbook: ../../playbooks/baseline_apply.yml

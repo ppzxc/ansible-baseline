@@ -19,7 +19,7 @@
       - docker-logrotate
       - docker-engine
     state: absent
-  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+  when: ansible_facts['os_family'] == "RedHat" and _baseline_docker_engine_supported
 
 
 - name: "[DOC-002] Remove conflicting packages and old Docker stack (Debian/Ubuntu)"
@@ -40,13 +40,13 @@
     name:
       - dnf-plugins-core
     state: present
-  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+  when: ansible_facts['os_family'] == "RedHat" and _baseline_docker_engine_supported
 
 - name: "[DOC-003-GPG] Import Docker GPG key (RedHat/Rocky)"
   ansible.builtin.rpm_key:
     key: "{{ _baseline_docker_engine_rpm_url }}/gpg"
     state: present
-  when: ansible_facts['os_family'] == "RedHat" and (ansible_facts['distribution_major_version'] | int >= 7)
+  when: ansible_facts['os_family'] == "RedHat" and _baseline_docker_engine_supported
 
 - name: "[DOC-004] Configure Docker CE official repository (RedHat/Rocky)"
   ansible.builtin.yum_repository:
@@ -62,7 +62,7 @@
   # must leave repository definitions untouched; it reports `changed` instead of writing.
   when:
     - ansible_facts['os_family'] == "RedHat"
-    - ansible_facts['distribution_major_version'] | int >= 7
+    - _baseline_docker_engine_supported
 
 - name: "[DOC-004-CACHE] Refresh package manager cache for Docker repository (RedHat/Rocky)"
   ansible.builtin.command: "{{ 'dnf makecache --refresh' if (ansible_facts['distribution_major_version'] | int >= 8) else 'yum makecache' }}"
@@ -70,7 +70,7 @@
   # makecache rewrites the package cache, so it is skipped under --check (ADR-0009 §1).
   when:
     - ansible_facts['os_family'] == "RedHat"
-    - ansible_facts['distribution_major_version'] | int >= 7
+    - _baseline_docker_engine_supported
     - not (ansible_check_mode | default(false))
 
 - name: "[DOC-005] Install Docker repository prerequisites (Debian/Ubuntu)"
