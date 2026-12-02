@@ -25,6 +25,7 @@ jobs:
             exit "$code"
           fi
       - run: uv run python scripts/check_public_repo.py
+      - run: uv run python scripts/validate_specs.py
       - run: uv run ansible-lint
       - name: target_hosts is required
         run: |
