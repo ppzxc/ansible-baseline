@@ -1,0 +1,8 @@
+{
+  "hostname": "{{ inventory_hostname }}",
+  "ip": "{{ (ansible_facts.get('default_ipv4') or {}).get('address') | default(ansible_host | default(''), true) }}",
+  "target_type": "{{ baseline_access_security_boundary_target_type }}",
+  "target_port": {{ baseline_access_security_boundary_target_port }},
+  "tags": {{ baseline_access_security_boundary_worker_tags | to_json }},
+  "provisioned_at": "{{ _baseline_access_security_provisioned_at }}"
+}

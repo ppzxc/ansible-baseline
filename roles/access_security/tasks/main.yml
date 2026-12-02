@@ -1,0 +1,123 @@
+---
+- name: "[ACC-001] Skip access security if disabled"
+  ansible.builtin.debug:
+    msg: "Access security is disabled (baseline_access_security_enabled=false). Skipping setup."
+  when: not baseline_access_security_enabled | bool
+
+- name: "[ACC-002] Warn that this OpenSSH cannot trust a CA (CentOS 6)"
+  ansible.builtin.debug:
+    msg: >-
+      CentOS 6 / OpenSSH 5.3 does not support TrustedUserCAKeys. {{ inventory_hostname }} keeps the offline break-glass key only.
+  when:
+    - baseline_access_security_enabled | bool
+    - baseline_access_security_ssh_ca_enabled | bool
+    - baseline_access_security_ssh_ca_public_key | length > 0
+    - _baseline_access_security_legacy_ssh | bool
+
+# 1. OpenBao SSH CA 공개키와 principals
+- name: "[ACC-003] Ensure the ssh configuration directory exists"
+  ansible.builtin.file:
+    path: /etc/ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _baseline_access_security_ca_active | bool
+
+- name: "[ACC-004] Deploy the OpenBao SSH CA public key"
+  ansible.builtin.copy:
+    content: "{{ baseline_access_security_ssh_ca_public_key }}\n"
+    dest: "{{ baseline_access_security_ssh_ca_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: _baseline_access_security_ca_active | bool
+  notify: Restart sshd for access security
+
+- name: "[ACC-005] Ensure the AuthorizedPrincipals directory exists"
+  ansible.builtin.file:
+    path: "{{ baseline_access_security_principals_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _baseline_access_security_ca_active | bool
+
+# admin 계정과 sudo 계정만 principals 파일을 받는다. 계정에 principals가 있으면 그 목록을, 없으면 allowed_principals를 쓴다.
+- name: "[ACC-006] Create the principals file of each admin account"
+  ansible.builtin.template:
+    src: auth-principals.j2
+    dest: "{{ baseline_access_security_principals_dir }}/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    _baseline_access_security_principals: "{{ item.principals | default(baseline_access_security_allowed_principals) }}"
+  loop: "{{ baseline_common_accounts | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - _baseline_access_security_ca_active | bool
+    - item.name is defined
+    - item.state | default('present') != 'absent'
+    - item.tier | default('user') == 'admin' or item.sudo | default(false) | bool
+
+# TrustedUserCAKeys는 Match 블록 안에서 쓸 수 없다. security 롤의 출발지 제한 블록(Match Address)이 파일 끝에 있으므로 그 앞에 넣는다.
+- name: "[ACC-007] Configure sshd to trust the OpenBao CA keys and the AuthorizedPrincipals files"
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    insertbefore: "^# BEGIN ANSIBLE MANAGED sshd source restriction"
+    validate: "/usr/sbin/sshd -t -f %s"
+  loop:
+    - regexp: "^#?TrustedUserCAKeys"
+      line: "TrustedUserCAKeys {{ baseline_access_security_ssh_ca_path }}"
+    - regexp: "^#?AuthorizedPrincipalsFile"
+      line: "AuthorizedPrincipalsFile {{ baseline_access_security_principals_dir }}/%u"
+  loop_control:
+    label: "{{ item.line }}"
+  when: _baseline_access_security_ca_active | bool
+  notify: Restart sshd for access security
+
+# 2. Boundary 대상 노드 메타데이터
+- name: "[ACC-008] Create the Boundary target metadata directory"
+  ansible.builtin.file:
+    path: "{{ baseline_access_security_boundary_metadata_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: _baseline_access_security_boundary_active | bool
+
+- name: "[ACC-009-CHECK] Check for existing Boundary target node metadata"
+  ansible.builtin.stat:
+    path: "{{ baseline_access_security_boundary_metadata_path }}"
+  register: baseline_access_security_boundary_stat
+  when: _baseline_access_security_boundary_active | bool
+
+# 첫 프로비저닝 시각을 지킨다. 매번 "지금"을 쓰면 내용이 매번 달라 두 번째 적용이 바뀐 것으로 보인다.
+- name: "[ACC-009-READ] Read the existing metadata to keep the original provisioned_at"
+  ansible.builtin.slurp:
+    src: "{{ baseline_access_security_boundary_metadata_path }}"
+  register: baseline_access_security_boundary_raw
+  when:
+    - _baseline_access_security_boundary_active | bool
+    - baseline_access_security_boundary_stat.stat.exists | default(false)
+
+- name: "[ACC-009-TIME] Pick the provisioned_at value"
+  ansible.builtin.set_fact:
+    _baseline_access_security_provisioned_at: >-
+      {{ (baseline_access_security_boundary_raw.content | b64decode | from_json).provisioned_at
+      if baseline_access_security_boundary_stat.stat.exists | default(false)
+      else '%Y-%m-%d %H:%M:%S' | strftime }}
+  when: _baseline_access_security_boundary_active | bool
+
+- name: "[ACC-009] Write the Boundary target node metadata"
+  ansible.builtin.template:
+    src: boundary-node-metadata.json.j2
+    dest: "{{ baseline_access_security_boundary_metadata_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  when: _baseline_access_security_boundary_active | bool

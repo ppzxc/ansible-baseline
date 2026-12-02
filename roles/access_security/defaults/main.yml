@@ -1,0 +1,21 @@
+---
+# OpenBao SSH CA 신뢰와 Boundary 대상 메타데이터. 값 순위는 환경 변수, OpenBao, 인벤토리, 이 기본값이다.
+baseline_access_security_enabled: true
+
+# 1. OpenBao SSH CA. 공개키가 비면 CA 신뢰 태스크를 모두 건너뛴다. 공개키는 시크릿이 아니지만 값은 OpenBao에서 받는다.
+baseline_access_security_ssh_ca_enabled: true
+baseline_access_security_ssh_ca_public_key: ""
+baseline_access_security_ssh_ca_path: /etc/ssh/trusted-user-ca-keys.pem
+baseline_access_security_principals_dir: /etc/ssh/auth_principals
+# 계정에 principals가 없을 때 그 계정 파일에 쓰는 목록.
+baseline_access_security_allowed_principals:
+  - admin
+
+# 2. Boundary 대상 메타데이터
+baseline_access_security_boundary_enabled: true
+baseline_access_security_boundary_metadata_path: /etc/boundary/node-metadata.json
+baseline_access_security_boundary_target_type: ssh
+baseline_access_security_boundary_target_port: "{{ ansible_port | default(22) }}"
+baseline_access_security_boundary_worker_tags:
+  - datacenter=idc-main
+  - env=production
