@@ -92,6 +92,46 @@ def enabled_host_names(docs: Mapping[str, Any]) -> list[str]:
     return names
 
 
+def admit_hosts(
+    names: list[str],
+    *,
+    known_hosts: list[str],
+    group_names: list[str],
+    allowed: list[str],
+    excluded: list[str],
+    max_hosts: int,
+) -> list[str]:
+    """고른 이름을 인벤토리 규칙으로 확인한다. 첫 실패에서 멈춘다.
+
+    순서는 그룹 이름, 미등록 호스트, 제외 그룹, 허용 그룹, 최대 대수다.
+    제외 그룹은 허용 그룹보다 우선한다. 허용 목록이 비어 있으면 전부 거부한다.
+    """
+    if isinstance(max_hosts, bool) or not isinstance(max_hosts, int):
+        raise SelectError("provision_max_hosts는 정수여야 합니다")
+    groups = set(group_names)
+    known = set(known_hosts)
+    blocked = set(excluded)
+    for name in names:
+        if name in groups:
+            raise SelectError(f"target_hosts에 인벤토리 그룹 이름이 있습니다: {name}")
+    for name in names:
+        if name not in known:
+            raise SelectError(f"인벤토리에 없는 호스트가 target_hosts에 있습니다: {name}")
+    for name in names:
+        if name in blocked:
+            raise SelectError(
+                f"프로비저닝 제외 그룹(provision_excluded)에 속한 호스트가 target_hosts에 있습니다: {name}"
+            )
+    denied = [name for name in names if name not in allowed]
+    if denied:
+        raise SelectError("허용 목록(provision_allowed)에 없는 호스트: " + ", ".join(denied))
+    if len(names) > max_hosts:
+        raise SelectError(
+            f"프로비저닝 대상이 상한을 초과했습니다: {len(names)}대 (provision_max_hosts={max_hosts})"
+        )
+    return list(names)
+
+
 def select_run(
     target_hosts: Any,
     apply: Any,

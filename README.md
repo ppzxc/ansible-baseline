@@ -15,7 +15,7 @@ uv run ansible-playbook site.yml
 uv run ansible-playbook site.yml -e baseline_apply=true
 ```
 
-대상 순위는 env `target_hosts`, OpenBao `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 이름을 주면 그 호스트만 적용한다. 이름을 주지 않으면 OpenBao에서 표시된 호스트 전체를 check와 diff로만 돌리고, 그 전체를 적용하려면 `baseline_apply=true`가 있어야 한다. OpenBao 주소와 토큰은 `VAULT_ADDR`과 `VAULT_TOKEN`(또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이다.
+대상 순위는 env `target_hosts`, OpenBao `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 이름을 주면 그 호스트만 적용한다. 이름을 주지 않으면 OpenBao에서 표시된 호스트 전체를 check와 diff로만 돌리고, 그 전체를 적용하려면 `baseline_apply=true`가 있어야 한다. 고른 호스트는 `provision_allowed`에 있어야 하고, `provision_excluded`가 그보다 우선한다. 한 번의 기본 상한은 5대이며 `provision_max_hosts`로 올린다. OpenBao 주소와 토큰은 `VAULT_ADDR`과 `VAULT_TOKEN`(또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이다.
 
 ## 구조
 

@@ -24,6 +24,7 @@ jobs:
           if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
             exit "$code"
           fi
+      - run: uv run python scripts/check_public_repo.py
       - run: uv run ansible-lint
       - name: target_hosts is required
         run: |

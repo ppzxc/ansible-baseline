@@ -1,0 +1,14 @@
+---
+target_hosts: ok
+baseline_fake_openbao:
+  ok:
+    asset:
+      access:
+        admin_credential: admin
+    endpoints:
+      ssh:
+        address: 192.0.2.10
+        port: 22
+    credentials:
+      admin:
+        username: baseline-admin
