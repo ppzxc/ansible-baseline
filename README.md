@@ -54,7 +54,7 @@ tests/                        pytest
 
 CentOS 6/7 호스트는 python3가 없어 모듈과 fact 수집이 돌지 않는다. 적용 플레이는 `gather_facts: false`로 시작하고 `playbooks/common/detect_raw_path.yml`이 먼저 돈다. 인벤토리 `raw_provisioning_path`(true/false)가 있으면 그 값이 이기고, 없으면 `/etc/redhat-release`가 CentOS·RHEL 6/7일 때 raw 경로다. 결과는 fact `baseline_raw_path`다. raw 호스트는 릴리스 문자열과 경로 프로브로 OS fact를 채우고, 릴리스 문자열을 읽지 못하면 그 호스트는 실패한다. 나머지 호스트는 `setup`으로 fact를 모은다.
 
-raw 경로는 `common`과 `security`의 `tasks/raw.yml`만 돈다. `docker_engine`, `funa_env`, `access_security`는 raw 경로에서 돌지 않는다. raw 태스크는 `ansible.builtin.raw`라 `--check`에서 모두 건너뛴다. 그래서 raw 호스트의 check 대조는 판별과 읽기 부분만 비교한다. 전환에서는 raw 경로 카나리를 따로 둔다(이슈 10). 현대 경로의 sshd 출발지 제한(`baseline_security_ssh_source_allowed`)은 raw 경로가 지원하지 않아 값이 있으면 멈춘다.
+raw 경로는 `common`과 `security`의 `tasks/raw.yml`만 돈다. `docker_engine`, `funa_env`, `access_security`는 raw 경로에서 돌지 않는다. raw 태스크는 `ansible.builtin.raw`라 `--check`에서 모두 건너뛴다. 그래서 raw 호스트의 check 대조는 판별과 읽기 부분만 비교한다. 전환에서는 raw 경로 카나리를 따로 둔다(이슈 10). 현대 경로의 sshd 출발지 제한(`baseline_security_ssh_source_allowed`)은 raw 경로가 지원하지 않아 raw 호스트에는 적용하지 않고 경고만 남긴다.
 
 ## 감사 규칙
 

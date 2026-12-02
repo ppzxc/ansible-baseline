@@ -5,13 +5,11 @@
 # raw는 check 모드를 지원하지 않아 --check에서 모든 raw 태스크를 건너뛴다. 어떤 raw 태스크도 check_mode: false를 두지 않는다.
 # 현대 경로의 sshd 출발지 제한(SEC-070~074), journald 영구 저장(SEC-053/054), auditd 로테이션(SEC-081)은 raw 대응이 없다.
 
-# 출발지 제한은 sshd -T 가드와 되돌리기가 있어야 안전한데 raw 경로에는 없다. 조용히 다르게 적용하지 않고 멈춘다.
-- name: "[SEC-098] Refuse the sshd source restriction on the raw path"
-  ansible.builtin.assert:
-    that:
-      - baseline_security_ssh_source_allowed | length == 0
-    fail_msg: "baseline_security_ssh_source_allowed is not supported on the raw provisioning path (CentOS 6/7). Leave it empty for this host."
-    quiet: true
+# 출발지 제한은 sshd -T 가드와 되돌리기가 있어야 안전한데 raw 경로에는 없다. 원본처럼 raw 호스트에는 적용하지 않고, 조용히 넘어가지 않게 알린다.
+- name: "[SEC-098] Warn that the sshd source restriction is not applied on the raw path"
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: baseline_security_ssh_source_allowed is not applied on the raw provisioning path (CentOS 6/7)."
+  when: baseline_security_ssh_source_allowed | default([]) | length > 0
   tags: [ssh]
 
 # 1. SSH 하드닝. 현재 파일을 읽어 lineinfile과 같은 방식으로 지시어를 바꾼 뒤, sshd -t로 검증한 임시 파일만 옮긴다.
