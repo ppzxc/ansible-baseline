@@ -52,4 +52,4 @@ jobs:
       - run: uv sync --group molecule
       - run: uv run ansible-galaxy collection install -r collections/requirements.yml -p collections
       - run: uv run molecule test -s default
-      - run: uv run molecule test -s common
+      - run: uv run molecule test -s fast

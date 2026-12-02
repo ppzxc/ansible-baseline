@@ -27,7 +27,7 @@ DEFAULTS = {
 
 
 def _render(template: str, **ctx: object) -> str:
-    env = Environment(loader=FileSystemLoader(str(TEMPLATES)), keep_trailing_newline=True)
+    env = Environment(loader=FileSystemLoader(str(TEMPLATES)), keep_trailing_newline=True, trim_blocks=True)
     env.filters["ppzxc.baseline.node_role_from_groups"] = node_role_from_groups
     return env.get_template(template).render(**{**DEFAULTS, **ctx})
 

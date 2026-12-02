@@ -7,7 +7,7 @@ driver:
   name: docker
 platforms:
   # systemd가 도는 Rocky 9 컨테이너. 호스트 커널과 시계를 바꾸지 않도록 privileged는 쓰지 않는다.
-  - name: common-rockylinux9
+  - name: fast-rockylinux9
     image: geerlingguy/docker-rockylinux9-ansible:latest
     command: /usr/sbin/init
     cgroupns_mode: host
@@ -27,5 +27,6 @@ provisioner:
       all:
         # 컨테이너는 호스트 커널과 시계를 공유한다. sysctl 반영과 chrony 시작은 건너뛰고 설정과 enable만 본다.
         baseline_common_live: false
+        baseline_security_live: false
 verifier:
   name: ansible

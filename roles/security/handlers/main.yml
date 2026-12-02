@@ -1,0 +1,67 @@
+---
+- name: Restart sshd
+  ansible.builtin.service:
+    name: "{{ 'ssh' if ansible_facts['os_family'] == 'Debian' else 'sshd' }}"
+    state: restarted
+
+- name: Restart ufw
+  community.general.ufw:
+    state: reloaded
+
+- name: Restart firewalld
+  ansible.builtin.service:
+    name: firewalld
+    state: restarted
+  when: baseline_security_live | bool
+
+- name: Reload firewalld
+  ansible.builtin.command: firewall-cmd --reload
+  changed_when: false
+  when: baseline_security_live | bool
+
+- name: Restart fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: restarted
+    enabled: true
+  failed_when: false
+
+# journald를 다시 켜면 rsyslog와 fail2ban의 journal 읽기가 끊길 수 있어 아래 네 핸들러가 순서대로 돈다.
+# Ansible은 핸들러를 정의한 순서로 실행하므로 순서를 바꾸지 않는다.
+- name: Restart systemd-journald
+  ansible.builtin.service:
+    name: systemd-journald
+    state: restarted
+  when: ansible_facts['service_mgr'] == "systemd"
+
+- name: Restart rsyslog after journald
+  ansible.builtin.command: systemctl try-restart rsyslog.service  # noqa: command-instead-of-module
+  register: baseline_security_try_restart_rsyslog
+  changed_when: true
+  failed_when: baseline_security_try_restart_rsyslog.rc not in [0, 5]
+  when: ansible_facts['service_mgr'] == "systemd"
+
+- name: Restart fail2ban after journald
+  ansible.builtin.command: systemctl try-restart fail2ban.service  # noqa: command-instead-of-module
+  register: baseline_security_try_restart_fail2ban
+  changed_when: true
+  failed_when: baseline_security_try_restart_fail2ban.rc not in [0, 5]
+  when: ansible_facts['service_mgr'] == "systemd"
+
+- name: Verify rsyslog still writes the auth log after journald restart
+  ansible.builtin.shell: |
+    set -eu
+    systemctl is-active --quiet rsyslog.service || exit 0
+    test -f /var/log/secure || exit 0
+    tag="sec054-$(date +%s)"
+    logger -p authpriv.info -t sec054-check "$tag"
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      grep -q "$tag" /var/log/secure && exit 0
+      sleep 1
+    done
+    echo "rsyslog did not write to /var/log/secure after the journald restart" >&2
+    exit 1
+  args:
+    executable: /bin/bash
+  changed_when: false
+  when: ansible_facts['service_mgr'] == "systemd"

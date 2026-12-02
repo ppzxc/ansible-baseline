@@ -1,12 +1,7 @@
 # Managed by Ansible - baseline common
-
 pool pool.example.com iburst
-
-
 server time-a.example.com iburst
-
 server time-b.example.com iburst
-
 
 driftfile /var/lib/chrony/drift
 makestep 1.0 3

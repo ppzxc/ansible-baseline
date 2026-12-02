@@ -32,7 +32,7 @@ def violations(text: str) -> list[str]:
             address = IPv4Address(match)
         except ValueError:
             continue
-        if not any(address in network for network in DOCUMENTATION):
+        if not (address.is_loopback or address.is_unspecified) and not any(address in network for network in DOCUMENTATION):
             found.append(match)
     return found
 

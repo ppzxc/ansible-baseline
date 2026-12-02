@@ -1,0 +1,46 @@
+---
+- name: Converge the base OS and the security hardening
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_common_removed_users: [stale-user]
+    baseline_common_accounts:
+      - name: baseline-admin
+        tier: admin
+        comment: Baseline test admin
+        keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne baseline-one"
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo baseline-two"
+          - "{{ lookup('ansible.builtin.file', lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') ~ '/id_ed25519.pub') }}"
+        revoked_keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyTwo rotated"
+      - name: baseline-user
+        tier: user
+    # 문서용 대역과 가명만 쓴다.
+    baseline_security_firewall_interface: eth0
+    baseline_security_firewall_allowed_tcp_ports: ["22", "8080"]
+    baseline_security_firewall_allowed_services: [http]
+    baseline_security_firewall_internal_subnets: [192.0.2.0/24]
+    baseline_security_firewall_dmz_ports: [9100/tcp]
+    baseline_security_ssh_allowed_source_ips: [198.51.100.0/24]
+    baseline_security_ssh_source_allowed: [198.51.100.0/24]
+  roles:
+    - common
+    - security
+
+# firewall_unmanaged 호스트는 방화벽 입력이 바뀌어도 방화벽 설정이 그대로다.
+- name: Reapply with changed firewall inputs on an unmanaged host
+  hosts: all
+  gather_facts: true
+  become: true
+  vars:
+    baseline_security_firewall_managed: false
+    baseline_security_firewall_allowed_tcp_ports: ["22", "8081"]
+    baseline_security_firewall_dmz_ports: [9200/tcp]
+    baseline_security_ssh_allowed_source_ips: [198.51.100.0/24]
+    baseline_security_ssh_source_allowed: [198.51.100.0/24]
+  tasks:
+    - name: Apply only the security role
+      ansible.builtin.include_role:
+        name: security

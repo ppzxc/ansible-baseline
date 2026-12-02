@@ -13,6 +13,7 @@ def test_scanner_flags_private_details_built_without_literals() -> None:
     assert address in violations(f"bind {address}")
     assert violations(header) == ["private key"]
     assert violations("use 192.0.2.10") == []
+    assert violations("bind 127.0.0.1") == []
 
 
 def test_tracked_tree_has_no_private_details() -> None:

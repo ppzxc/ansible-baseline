@@ -1,9 +1,3 @@
-
-
-
-
-
-
 # Managed by Ansible - baseline common node environment
 NODE_NAME="host-a"
 NODE_HOSTNAME="host-a.dc.example.com"
@@ -18,6 +12,4 @@ NODE_IDC="main"
 NODE_ROLE="servers"
 NODE_ADMIN_USER="admin-a"
 NODE_SSH_PORT="22"
-
 FOO="bar"
-

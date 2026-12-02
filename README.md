@@ -26,7 +26,9 @@ site.yml                      진입점. playbooks/baseline.yml 을 import 한�
 playbooks/baseline.yml        서버 초기 구성 플레이
 roles/common/                 기본 OS 롤. 태그 common, base. 변수는 baseline_common_*
 docs/spec/                    명세 표. completion-marker.md 가 프로비저닝 완료 표식이다
-molecule/                     default는 진입 흐름, common은 Rocky 9 컨테이너(Docker)에서 롤을 돈다
+roles/security/               보안 하드닝 롤(auditd 제외). 태그 security, ssh, firewall. 변수는 baseline_security_*
+scripts/firewalld-docker.sh   Docker 방화벽 CLI. test_firewalld_docker.sh 가 시험한다
+molecule/                     default는 진입 흐름, fast는 Rocky 9 컨테이너(Docker)에서 common과 security 롤을 돈다
 inventory/hosts.yml           예시 인벤토리. 가명만 둔다
 inventory/group_vars          변수. 이름공간은 baseline_<롤>_* 이다
 collections/requirements.yml  외부 컬렉션
