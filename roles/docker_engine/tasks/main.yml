@@ -219,19 +219,15 @@
 
 - name: "[DOC-017] Configure POSIX default and access ACLs for docker management"
   ansible.posix.acl:
-    path: "{{ item.path }}"
+    path: "{{ item.0.path }}"
     entity: "{{ baseline_docker_engine_mgmt_group }}"
     etype: group
-    permissions: "{{ item.perms }}"
-    default: "{{ item.default }}"
+    permissions: rwx
+    default: "{{ item.1 }}"
     state: present
-  loop:
-    - { path: '/opt/services', perms: 'rwx', default: true }
-    - { path: '/opt/services', perms: 'rwx', default: false }
-    - { path: '/data', perms: 'rwx', default: true }
-    - { path: '/data', perms: 'rwx', default: false }
-    - { path: '/backup', perms: 'rwx', default: true }
-    - { path: '/backup', perms: 'rwx', default: false }
+  loop: "{{ baseline_docker_engine_fhs_directories | product([true, false]) | list }}"
+  loop_control:
+    label: "{{ item.0.path }} default={{ item.1 }}"
   when:
     - _baseline_docker_engine_supported
     - not (ansible_check_mode | default(false))
