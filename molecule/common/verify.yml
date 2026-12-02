@@ -1,0 +1,105 @@
+---
+- name: Verify the base OS
+  hosts: all
+  gather_facts: false
+  become: true
+  tasks:
+    - name: Read the account databases
+      ansible.builtin.getent:
+        database: passwd
+    - name: The managed accounts exist and the unlisted one stays
+      ansible.builtin.assert:
+        that:
+          - "'baseline-admin' in getent_passwd"
+          - "'baseline-user' in getent_passwd"
+          - "'keep-user' in getent_passwd"
+    - name: Only the listed removal is gone
+      ansible.builtin.assert:
+        that: "'stale-user' not in getent_passwd"
+    - name: Read the admin sudo drop-in
+      ansible.builtin.slurp:
+        src: /etc/sudoers.d/90-baseline-admin
+      register: admin_sudo
+    - name: Only the admin has NOPASSWD sudo
+      ansible.builtin.assert:
+        that: (admin_sudo.content | b64decode) == "baseline-admin ALL=(ALL) NOPASSWD:ALL\n"
+    - name: The plain user has no sudo drop-in
+      ansible.builtin.stat:
+        path: /etc/sudoers.d/90-baseline-user
+      register: user_sudo
+      failed_when: user_sudo.stat.exists
+    - name: Read the admin authorized keys
+      ansible.builtin.slurp:
+        src: /home/baseline-admin/.ssh/authorized_keys
+      register: admin_keys
+    - name: The kept key is present and the revoked key is not
+      ansible.builtin.assert:
+        that:
+          - "'ExampleKeyOne' in (admin_keys.content | b64decode)"
+          - "'ExampleKeyTwo' not in (admin_keys.content | b64decode)"
+    - name: Read the timezone
+      ansible.builtin.command: readlink -f /etc/localtime
+      register: localtime
+      changed_when: false
+    - name: The timezone is Asia/Seoul
+      ansible.builtin.assert:
+        that: localtime.stdout is search('Asia/Seoul$')
+    - name: Read the chrony settings
+      ansible.builtin.slurp:
+        src: /etc/chrony.conf
+      register: chrony
+    - name: The time servers are configured
+      ansible.builtin.assert:
+        that:
+          - "'pool kr.pool.ntp.org iburst' in (chrony.content | b64decode)"
+          - "'server time.kriss.re.kr iburst' in (chrony.content | b64decode)"
+    - name: Read the chrony unit
+      ansible.builtin.systemd:
+        name: chronyd
+      register: chrony_unit
+    - name: Chrony starts at boot
+      ansible.builtin.assert:
+        that: chrony_unit.status.UnitFileState == "enabled"
+    - name: Read the sysctl settings
+      ansible.builtin.slurp:
+        src: /etc/sysctl.conf
+      register: sysctl
+    - name: The sysctl tuning is written
+      ansible.builtin.assert:
+        that: "'vm.swappiness=10' in (sysctl.content | b64decode)"
+    - name: Read the node environment
+      ansible.builtin.slurp:
+        src: /etc/profile.d/98-node-env.sh
+      register: node_env
+    - name: The node environment names the admin
+      ansible.builtin.assert:
+        that: "'NODE_ADMIN_USER=\"baseline-admin\"' in (node_env.content | b64decode)"
+
+# 관리 계정 생성 뒤 다음 실행의 접속 해석이 Automation Identity를 고른다. 가짜 완료 표식: 계정과 키가 있다.
+- name: Resolve the connection after the admin account exists
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  vars:
+    asset:
+      access: {admin_credential: admin, bootstrap_credential: boot}
+    endpoints: {ssh: {address: 192.0.2.10, port: 22}}
+    credentials:
+      admin: {username: baseline-admin}
+      boot: {username: bootstrap-user}
+  tasks:
+    - name: The admin account and its key exist, so the marker holds
+      ansible.builtin.set_fact:
+        marker: true
+    - name: Resolve with the marker
+      ppzxc.baseline.baseline_resolve:
+        asset: "{{ asset }}"
+        endpoints: "{{ endpoints }}"
+        credentials: "{{ credentials }}"
+        admin_ready: "{{ marker }}"
+      register: resolved
+    - name: The Automation Identity admin account is chosen
+      ansible.builtin.assert:
+        that:
+          - resolved.mode == "identity"
+          - resolved.user == "baseline-admin"

@@ -1,0 +1,12 @@
+# Managed by Ansible - baseline common
+{% for pool in baseline_common_ntp_pools %}
+pool {{ pool }} iburst
+{% endfor %}
+{% for server in baseline_common_ntp_servers %}
+server {{ server }} iburst
+{% endfor %}
+
+driftfile /var/lib/chrony/drift
+makestep 1.0 3
+rtcsync
+logdir /var/log/chrony

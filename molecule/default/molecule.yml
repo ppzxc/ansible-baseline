@@ -11,6 +11,10 @@ platforms:
   - name: excluded
 provisioner:
   name: ansible
+  env:
+    # 이 시나리오는 진입 흐름만 본다. 롤은 molecule/common이 컨테이너에서 돈다.
+    ANSIBLE_RUN_TAGS: always
+    ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
   inventory:
     links:
       hosts: inventory/hosts.yml

@@ -1,0 +1,175 @@
+---
+- name: "[COMMON-021] Ensure tzdata is installed before the timezone (Debian)"
+  ansible.builtin.apt:
+    name: tzdata
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_facts['os_family'] == "Debian"
+
+- name: "[COMMON-001] Set timezone"
+  community.general.timezone:
+    name: "{{ baseline_common_timezone }}"
+
+- name: "[COMMON-003] Install common packages"
+  ansible.builtin.package:
+    name: "{{ baseline_common_packages }}"
+    state: present
+
+- name: "[COMMON-008] Configure chrony time servers"
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: "{{ '/etc/chrony/chrony.conf' if ansible_facts['os_family'] == 'Debian' else '/etc/chrony.conf' }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart chrony
+
+- name: "[COMMON-009] Ensure chrony is enabled and running"
+  ansible.builtin.service:
+    name: "{{ 'chrony' if ansible_facts['os_family'] == 'Debian' else 'chronyd' }}"
+    state: "{{ 'started' if baseline_common_live | bool else omit }}"
+    enabled: true
+
+- name: "[COMMON-011] Apply sysctl kernel tuning"
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    reload: "{{ baseline_common_live | bool }}"
+    sysctl_set: "{{ baseline_common_live | bool }}"
+  loop: >-
+    {{ (baseline_common_sysctl_settings
+    | combine(baseline_common_sysctl_ipv6_settings if baseline_common_disable_ipv6 | bool else {},
+    baseline_common_sysctl_extra_settings)) | dict2items }}
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: "[COMMON-012] Ensure account primary groups exist"
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid | default(omit) }}"
+    state: "{{ item.state | default('present') }}"
+  loop: "{{ _baseline_common_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.state | default('present') != 'absent'
+
+- name: "[COMMON-013] Ensure accounts exist with tier-specific permissions"
+  vars:
+    # append가 참인데 groups가 비면 user 모듈이 실패하므로 둘을 함께 정한다.
+    _sudo_group: "{{ 'sudo' if ansible_facts['os_family'] == 'Debian' else 'wheel' }}"
+    _groups: >-
+      {{ (([_sudo_group] if (item.sudo | default(item.tier | default('user') == 'admin')) else [])
+      + (item.groups | default([]))) | unique }}
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    group: "{{ item.name if item.state | default('present') != 'absent' else omit }}"
+    groups: "{{ _groups | join(',') if _groups | length > 0 else omit }}"
+    append: "{{ _groups | length > 0 }}"
+    shell: "{{ item.shell | default('/bin/bash') }}"
+    comment: "{{ item.comment | default(omit) }}"
+    uid: "{{ item.uid | default(omit) }}"
+    create_home: true
+    state: "{{ item.state | default('present') }}"
+    remove: "{{ item.state | default('present') == 'absent' }}"
+  loop: "{{ _baseline_common_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "[COMMON-014] Configure passwordless sudo for admin accounts"
+  ansible.builtin.copy:
+    content: "{{ item.name }} ALL=(ALL) NOPASSWD:ALL\n"
+    dest: "/etc/sudoers.d/90-{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+  loop: "{{ _baseline_common_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when:
+    - item.state | default('present') != 'absent'
+    - item.sudo | default(item.tier | default('user') == 'admin') | bool
+
+- name: "[COMMON-015] Deploy SSH public keys for accounts"
+  # revoked_keys에도 있는 키는 배포하지 않는다. 그러지 않으면 COMMON-022가 매 실행 지워 changed가 계속 난다.
+  # 키 종류와 본문(앞 두 토큰)으로 견주어 주석이 달라도 같은 키로 본다.
+  vars:
+    _fp: "{{ item.1 | trim | regex_replace('^(\\S+\\s+\\S+).*$', '\\1') }}"
+    _revoked: "{{ item.0.revoked_keys | default([]) | map('trim') | map('regex_replace', '^(\\S+\\s+\\S+).*$', '\\1') | list }}"
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: present
+  loop: "{{ _baseline_common_accounts | subelements('keys', skip_missing=true) }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+  when:
+    - item.0.state | default('present') != 'absent'
+    - item.1 | trim | length > 0
+    - _fp not in _revoked
+
+- name: "[COMMON-022] Revoke SSH public keys listed in revoked_keys"
+  ansible.posix.authorized_key:
+    user: "{{ item.0.name }}"
+    key: "{{ item.1 }}"
+    state: absent
+  loop: "{{ _baseline_common_accounts | subelements('revoked_keys', skip_missing=true) }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+  ignore_errors: "{{ ansible_check_mode }}"
+  when:
+    - item.0.state | default('present') != 'absent'
+    - item.1 | trim | length > 0
+
+- name: "[COMMON-023] Remove the sudo drop-in of removed accounts"
+  # COMMON-014는 present 관리 계정만 쓴다. 지운 계정의 drop-in이 남으면 같은 이름을 다시 만들 때 NOPASSWD를 물려받는다.
+  ansible.builtin.file:
+    path: "/etc/sudoers.d/90-{{ item.name }}"
+    state: absent
+  loop: "{{ _baseline_common_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.state | default('present') == 'absent'
+
+- name: "[COMMON-016] Configure system limits (nofile, nproc)"
+  community.general.pam_limits:
+    domain: "{{ item.0 }}"
+    limit_type: "{{ item.1 }}"
+    limit_item: "{{ item.2 }}"
+    value: "{{ baseline_common_limit_nofile if item.2 == 'nofile' else baseline_common_limit_nproc }}"
+    dest: /etc/security/limits.d/99-limits.conf
+  loop: "{{ ['*', 'root'] | product(['soft', 'hard'], ['nofile', 'nproc']) | list }}"
+  loop_control:
+    label: "{{ item | join(' ') }}"
+
+- name: "[COMMON-018] Deploy shell aliases"
+  ansible.builtin.template:
+    src: aliases.sh.j2
+    dest: /etc/profile.d/99-aliases.sh
+    owner: root
+    group: root
+    mode: "0644"
+  when: baseline_common_aliases | length > 0
+
+- name: "[COMMON-019] Deploy the node environment (/etc/profile.d/98-node-env.sh)"
+  vars:
+    baseline_common_export: "export "
+  ansible.builtin.template:
+    src: node-env.j2
+    dest: /etc/profile.d/98-node-env.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "[COMMON-020] Deploy the node environment (/etc/environment)"
+  vars:
+    baseline_common_export: ""
+  ansible.builtin.template:
+    src: node-env.j2
+    dest: /etc/environment
+    owner: root
+    group: root
+    mode: "0644"

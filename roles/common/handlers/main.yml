@@ -1,0 +1,7 @@
+---
+- name: Restart chrony
+  ansible.builtin.service:
+    name: "{{ 'chrony' if ansible_facts['os_family'] == 'Debian' else 'chronyd' }}"
+    state: restarted
+    enabled: true
+  when: baseline_common_live | bool
