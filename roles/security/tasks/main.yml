@@ -1,0 +1,378 @@
+---
+# 1. SSH 하드닝
+- name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in files"
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/01-permitrootlogin.conf
+    state: absent
+  notify: Restart sshd
+  tags: [ssh]
+
+- name: "[SEC-001] Configure SSH hardening parameters"
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "{{ item.regexp }}"
+    line: "{{ item.line }}"
+    state: present
+    validate: "/usr/sbin/sshd -t -f %s"
+  loop:
+    - { regexp: '^#?Port', line: "Port {{ baseline_security_ssh_port }}" }
+    - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ baseline_security_ssh_permit_root_login }}" }
+    - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ baseline_security_ssh_password_authentication }}" }
+    - { regexp: '^#?PubkeyAuthentication', line: "PubkeyAuthentication {{ baseline_security_ssh_pubkey_authentication }}" }
+    - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ baseline_security_ssh_max_auth_tries }}" }
+    - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ baseline_security_ssh_client_alive_interval }}" }
+    - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ baseline_security_ssh_client_alive_count_max }}" }
+  loop_control:
+    label: "{{ item.regexp }}"
+  notify: Restart sshd
+  tags: [ssh]
+
+- name: "[SEC-070] Validate the sshd source restriction list"
+  ansible.builtin.assert:
+    that:
+      - baseline_security_ssh_source_allowed is sequence
+      - baseline_security_ssh_source_allowed is not string
+      - baseline_security_ssh_source_allowed | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$') | list | length == 0
+    fail_msg: "baseline_security_ssh_source_allowed must be a list of IP or CIDR entries."
+    quiet: true
+  tags: [ssh]
+
+- name: Apply the sshd source restriction with a lockout guard
+  tags: [ssh]
+  block:
+    - name: "[SEC-071] Apply the sshd Match Address source restriction block"
+      ansible.builtin.blockinfile:
+        path: /etc/ssh/sshd_config
+        marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
+        block: "{{ lookup('ansible.builtin.template', 'sshd-source-restriction.conf.j2') }}"
+        state: "{{ 'present' if (baseline_security_ssh_source_allowed | length > 0) else 'absent' }}"
+        validate: "/usr/sbin/sshd -t -f %s"
+      notify: Restart sshd
+
+    - name: "[SEC-072] Verify the connecting source is still allowed by sshd -T -C"
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "addr={{ baseline_security_ssh_source_guard_addr }},user=root,host=guard"
+      register: baseline_security_ssh_guard
+      changed_when: false
+      failed_when: "'denyusers *' in (baseline_security_ssh_guard.stdout_lines | map('trim') | map('lower') | list)"
+      when:
+        - baseline_security_ssh_source_allowed | length > 0
+        - baseline_security_ssh_source_guard_addr | length > 0
+  rescue:
+    - name: "[SEC-073] Remove the sshd source restriction block after a failed guard"
+      ansible.builtin.blockinfile:
+        path: /etc/ssh/sshd_config
+        marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
+        state: absent
+        validate: "/usr/sbin/sshd -t -f %s"
+
+    - name: "[SEC-074] Abort because the sshd source restriction would lock out this connection"
+      ansible.builtin.fail:
+        msg: >-
+          The sshd source restriction was rolled back: the connecting source is not allowed (or sshd rejected the config).
+          Fix baseline_security_ssh_source_allowed and apply again.
+
+# 2. 방화벽. firewall_unmanaged 그룹은 건드리지 않는다.
+- name: "[SEC-051] Apply the firewall unless the host is in firewall_unmanaged"
+  when: baseline_security_firewall_managed | bool
+  tags: [firewall]
+  block:
+    - name: "[SEC-002] Ensure UFW is installed (Debian)"
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: "[SEC-003] Allow incoming TCP ports via UFW (Debian)"
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop: "{{ _baseline_security_tcp_ports }}"
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: "[SEC-004] Enable UFW with default deny incoming (Debian)"
+      community.general.ufw:
+        state: enabled
+        default: deny
+        direction: incoming
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: "[SEC-019] Allow source-restricted ingress via UFW (Debian)"
+      community.general.ufw:
+        rule: allow
+        port: "{{ item.0.port | string }}"
+        proto: "{{ item.0.proto | default('tcp') }}"
+        from_ip: "{{ item.1 }}"
+      loop: "{{ _baseline_security_ingress | subelements('sources', skip_missing=true) }}"
+      loop_control:
+        label: "{{ item.0.port }}/{{ item.0.proto | default('tcp') }} from {{ item.1 }}"
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Apply firewalld (RedHat)
+      when: ansible_facts['os_family'] == "RedHat"
+      module_defaults:
+        # 컨테이너 시험은 데몬 없이 offline으로 영구 설정만 쓴다.
+        ansible.posix.firewalld:
+          permanent: true
+          immediate: "{{ baseline_security_live | bool }}"
+          offline: "{{ not (baseline_security_live | bool) }}"
+      block:
+        - name: "[SEC-005] Ensure firewalld is installed"
+          ansible.builtin.package:
+            name: firewalld
+            state: present
+
+        - name: "[SEC-006] Ensure firewalld is started and enabled"
+          ansible.builtin.service:
+            name: firewalld
+            state: "{{ 'started' if baseline_security_live | bool else omit }}"
+            enabled: true
+
+        - name: "[SEC-006-UNBIND-DROP] Remove physical interfaces from the drop zone"
+          ansible.posix.firewalld:
+            zone: drop
+            interface: "{{ item }}"
+            state: disabled
+          loop: "{{ ([baseline_security_firewall_interface] + baseline_security_firewall_drop_unbind_interfaces) | unique }}"
+          when: baseline_security_firewall_interface_zone != "drop"
+          failed_when: false
+
+        - name: "[SEC-006-IFACE] Bind the physical interface to the interface zone"
+          ansible.posix.firewalld:
+            zone: "{{ baseline_security_firewall_interface_zone }}"
+            interface: "{{ baseline_security_firewall_interface }}"
+            state: enabled
+          when: baseline_security_firewall_interface | length > 0
+
+        - name: "[SEC-006-MASQ] Disable masquerade on every zone except external"
+          ansible.builtin.shell: |
+            for z in $(firewall-cmd --get-zones); do
+              if [ "$z" != "external" ]; then
+                firewall-cmd --permanent --zone="$z" --remove-masquerade 2>/dev/null || true
+                firewall-cmd --zone="$z" --remove-masquerade 2>/dev/null || true
+              fi
+            done
+            firewall-cmd --reload
+          changed_when: false
+          failed_when: false
+          when: baseline_security_live | bool
+
+        - name: "[SEC-018] Let docker traffic egress through the interface zone (RHEL 9+)"
+          ansible.builtin.shell: |
+            firewall-cmd --permanent --delete-policy=docker-to-drop 2>/dev/null || true
+            firewall-cmd --permanent --new-policy docker-to-ext 2>/dev/null || true
+            firewall-cmd --permanent --policy docker-to-ext --add-ingress-zone docker
+            firewall-cmd --permanent --policy docker-to-ext --add-egress-zone {{ baseline_security_firewall_interface_zone }}
+            firewall-cmd --permanent --policy docker-to-ext --set-target ACCEPT
+            firewall-cmd --permanent --policy docker-to-ext --add-masquerade
+            firewall-cmd --permanent --zone=docker --remove-masquerade 2>/dev/null || true
+            firewall-cmd --reload
+          changed_when: false
+          failed_when: false
+          when:
+            - baseline_security_live | bool
+            - ansible_facts['distribution_major_version'] | int >= 9
+
+        - name: "[SEC-006-CLEAN-PUBLIC] Close the default public services when ssh is restricted by source"
+          ansible.posix.firewalld:
+            zone: public
+            service: "{{ item }}"
+            state: disabled
+          loop: [ssh, cockpit, dhcpv6-client]
+          when: baseline_security_ssh_allowed_source_ips | length > 0
+          failed_when: false
+
+        - name: "[SEC-006-CLEAN-ZONE-DEFAULTS] Close the default services of the dmz, work and internal zones"
+          ansible.posix.firewalld:
+            zone: "{{ item.0 }}"
+            service: "{{ item.1 }}"
+            state: disabled
+          loop:
+            - [dmz, ssh]
+            - [work, dhcpv6-client]
+            - [work, cockpit]
+            - [internal, mdns]
+            - [internal, samba-client]
+            - [internal, dhcpv6-client]
+            - [internal, cockpit]
+          loop_control:
+            label: "{{ item.0 }} {{ item.1 }}"
+          failed_when: false
+
+        - name: "[SEC-006-CLEAN-PUBLIC-RICH] Remove stale ssh rich rules from the public zone"
+          ansible.posix.firewalld:
+            zone: public
+            rich_rule: 'rule family="ipv4" source address="{{ item }}" port port="{{ baseline_security_ssh_port }}" protocol="tcp" accept'
+            state: disabled
+          loop: "{{ baseline_security_ssh_allowed_source_ips }}"
+          failed_when: false
+
+        - name: "[SEC-020] Allow the ssh source addresses in the source zone"
+          ansible.posix.firewalld:
+            zone: "{{ baseline_security_firewall_source_zone }}"
+            source: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_ssh_allowed_source_ips }}"
+
+        - name: "[SEC-007-SSH] Enable ssh in the source zone"
+          ansible.posix.firewalld:
+            zone: "{{ baseline_security_firewall_source_zone }}"
+            service: ssh
+            state: enabled
+          when: baseline_security_ssh_allowed_source_ips | length > 0
+
+        - name: "[SEC-006-CLEAN-STALE-SOURCES] Remove stale sources from the trusted and drop zones"
+          ansible.posix.firewalld:
+            zone: "{{ item.0 }}"
+            source: "{{ item.1 }}"
+            state: disabled
+          loop: "{{ ['trusted', 'drop'] | product(baseline_security_firewall_stale_source_ips) | list }}"
+          loop_control:
+            label: "{{ item.0 }} {{ item.1 }}"
+          when: item.0 != baseline_security_firewall_source_zone
+          failed_when: false
+
+        - name: "[SEC-007-SERVICES] Allow standard services in the interface zone"
+          ansible.posix.firewalld:
+            zone: "{{ baseline_security_firewall_interface_zone }}"
+            service: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_firewall_allowed_services }}"
+
+        - name: "[SEC-016] Add the monitoring subnets to the dmz zone"
+          ansible.posix.firewalld:
+            zone: dmz
+            source: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_firewall_monitoring_subnets }}"
+
+        - name: "[SEC-007-DMZ-PORTS] Allow the monitoring ports in the dmz zone"
+          ansible.posix.firewalld:
+            zone: dmz
+            port: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_firewall_dmz_ports }}"
+
+        - name: "[SEC-017] Add the private subnets to the internal zone"
+          ansible.posix.firewalld:
+            zone: internal
+            source: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_firewall_internal_subnets }}"
+
+        - name: "[SEC-007-INTERNAL-PORTS] Allow the backend ports in the internal zone"
+          ansible.posix.firewalld:
+            zone: internal
+            port: "{{ item }}"
+            state: enabled
+          loop: "{{ baseline_security_firewall_internal_ports }}"
+
+        - name: "[SEC-007] Allow incoming TCP ports"
+          ansible.posix.firewalld:
+            zone: "{{ _baseline_security_port_zone }}"
+            port: "{{ item }}/tcp"
+            state: enabled
+          loop: "{{ _baseline_security_tcp_ports | reject('equalto', _baseline_security_ssh_port) | list }}"
+
+        - name: "[SEC-020-RICH] Allow ingress ports from the listed sources"
+          ansible.posix.firewalld:
+            zone: "{{ baseline_security_firewall_source_zone }}"
+            rich_rule: >-
+              rule family="ipv4" source address="{{ item.1 }}"
+              port port="{{ item.0.port }}" protocol="{{ item.0.proto | default('tcp') }}" accept
+            state: enabled
+          loop: "{{ baseline_security_firewall_ingress_rules | subelements('sources', skip_missing=true) }}"
+          loop_control:
+            label: "{{ item.0.port }}/{{ item.0.proto | default('tcp') }} from {{ item.1 }}"
+
+# 3. fail2ban
+- name: "[SEC-009] Install fail2ban if available"
+  ansible.builtin.package:
+    name: fail2ban
+    state: present
+  register: baseline_security_fail2ban_install
+  failed_when: false
+
+- name: "[SEC-010] Ensure fail2ban is running and enabled (if installed)"
+  ansible.builtin.service:
+    name: fail2ban
+    state: "{{ 'started' if baseline_security_live | bool else omit }}"
+    enabled: true
+  when: not baseline_security_fail2ban_install.failed | default(false)
+  failed_when: false
+
+- name: "[SEC-015] Deploy the fail2ban sshd jail"
+  ansible.builtin.template:
+    src: fail2ban-sshd.local.j2
+    dest: /etc/fail2ban/jail.d/sshd.local
+    owner: root
+    group: root
+    mode: "0644"
+  when: not baseline_security_fail2ban_install.failed | default(false)
+  notify: Restart fail2ban
+  failed_when: false
+
+# 4. SELinux
+- name: "[SEC-011] Configure SELinux (RHEL/Rocky)"
+  ansible.posix.selinux:
+    policy: "{{ baseline_security_selinux_policy }}"
+    state: "{{ baseline_security_selinux_mode }}"
+  when: ansible_facts['os_family'] == "RedHat"
+  failed_when: false
+  # 컨테이너에는 SELinux 커널 서브시스템이 없어 모듈이 매번 changed를 낸다. molecule은 멱등 검사에만
+  # molecule-idempotence-notest 태그를 건너뛰므로 실제 적용은 그대로다.
+  tags: molecule-idempotence-notest
+
+# 5. sudo 정책
+- name: "[SEC-014] Configure the sudo timestamp timeout and log file"
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/99-security-policy
+    content: |
+      Defaults timestamp_timeout={{ baseline_security_sudo_timestamp_timeout }}
+      Defaults logfile="{{ baseline_security_sudo_log_file }}"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"
+
+# 6. journald 영구 저장
+- name: "[SEC-080] Look up the systemd-journal group"
+  ansible.builtin.getent:
+    database: group
+    key: systemd-journal
+  failed_when: false
+  changed_when: false
+  when: ansible_facts['service_mgr'] == "systemd"
+
+- name: "[SEC-053] Create the persistent journal directory and the journald drop-in directory"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ 'systemd-journal' if (item.path == '/var/log/journal' and 'systemd-journal' in (getent_group | default({}))) else 'root' }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /var/log/journal, mode: "2755" }
+    - { path: /etc/systemd/journald.conf.d, mode: "0755" }
+  loop_control:
+    label: "{{ item.path }}"
+  when: ansible_facts['service_mgr'] == "systemd"
+
+- name: "[SEC-054] Deploy the journald persistent storage drop-in"
+  ansible.builtin.template:
+    src: journald-persistent.conf.j2
+    dest: /etc/systemd/journald.conf.d/50-persistent.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: ansible_facts['service_mgr'] == "systemd"
+  notify:
+    - Restart systemd-journald
+    - Restart rsyslog after journald
+    - Restart fail2ban after journald
+    - Verify rsyslog still writes the auth log after journald restart

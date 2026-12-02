@@ -1,5 +1,3 @@
 # Managed by Ansible - baseline common
 # System-wide shell aliases (/etc/profile.d/99-aliases.sh)
-
 alias dpa="docker ps -a"
-

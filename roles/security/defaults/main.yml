@@ -1,0 +1,64 @@
+---
+# 값 순위는 환경 변수, OpenBao, 인벤토리, 이 기본값이다. 운영 방화벽, IP, 포트는 두지 않는다.
+
+# 운영 호스트에서 커널과 방화벽 데몬에 닿는 태스크를 돌린다. 컨테이너 테스트만 false다(방화벽은 offline 설정 파일만 쓴다).
+baseline_security_live: true
+
+# 방화벽 관리 제외: 인벤토리 그룹 firewall_unmanaged 소속 호스트는 방화벽 태스크를 모두 건너뛴다. 나머지는 그대로 적용한다.
+baseline_security_firewall_managed: "{{ 'firewall_unmanaged' not in group_names }}"
+
+# SSH 하드닝
+baseline_security_ssh_port: "{{ ansible_port | default(22) }}"
+baseline_security_ssh_permit_root_login: "no"
+baseline_security_ssh_password_authentication: "yes"
+baseline_security_ssh_pubkey_authentication: "yes"
+baseline_security_ssh_max_auth_tries: 3
+baseline_security_ssh_client_alive_interval: 300
+baseline_security_ssh_client_alive_count_max: 2
+
+# 방화벽이 ssh_port를 열 출발지 목록. 비면 열어 둔다.
+baseline_security_ssh_allowed_source_ips: []
+
+# sshd Match Address 출발지 제한. 비면 제한하지 않고 이미 적용된 블록은 지운다. 방화벽 규칙과는 별개다.
+baseline_security_ssh_source_allowed: []
+# 적용 중 접속한 출발지가 막히면 블록을 되돌리고 실패시키는 가드의 주소. 비면 가드를 건너뛴다.
+baseline_security_ssh_source_guard_addr: "{{ (ansible_env.SSH_CONNECTION | default('')).split(' ')[0] }}"
+
+# 방화벽
+baseline_security_firewall_interface_zone: public
+baseline_security_firewall_source_zone: work
+baseline_security_firewall_interface: "{{ ansible_facts['default_ipv4']['interface'] | default('bond0') }}"
+baseline_security_firewall_drop_unbind_interfaces:
+  - bond0
+  - eno1
+  - eno2
+baseline_security_firewall_allowed_tcp_ports: ["{{ baseline_security_ssh_port }}"]
+baseline_security_firewall_allowed_services: []
+baseline_security_firewall_internal_subnets: []
+baseline_security_firewall_internal_ports: []
+baseline_security_firewall_dmz_ports: []
+baseline_security_firewall_monitoring_subnets: []
+# 정리할 오래된 출발지. 미정의면 ssh_allowed_source_ips를 쓴다.
+baseline_security_firewall_stale_source_ips: "{{ baseline_security_ssh_allowed_source_ips }}"
+# 항목: port, proto(기본 tcp), sources
+baseline_security_firewall_ingress_rules: []
+
+# fail2ban이 무시할 출발지
+baseline_security_admin_subnets: []
+
+# SELinux
+baseline_security_selinux_mode: permissive
+baseline_security_selinux_policy: targeted
+
+# sudo 정책
+baseline_security_sudo_timestamp_timeout: 15
+baseline_security_sudo_log_file: /var/log/sudo.log
+
+# fail2ban. banaction이 빈 문자열이면 배포판 기본 동작을 유지한다. dummy는 운영자가 명시할 때만 쓴다.
+baseline_security_fail2ban_bantime: 1h
+baseline_security_fail2ban_findtime: 10m
+baseline_security_fail2ban_maxretry: 5
+baseline_security_fail2ban_banaction: ""
+
+# journald 영구 저장. 보존 한도는 common 롤이 정한다.
+baseline_security_journald_storage: persistent

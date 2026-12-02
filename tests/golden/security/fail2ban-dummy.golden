@@ -1,0 +1,12 @@
+[sshd]
+enabled = true
+port = 22
+logpath = %(sshd_log)s
+backend = %(sshd_backend)s
+maxretry = 5
+findtime = 10m
+bantime = 1h
+ignoreip = 127.0.0.1/8 ::1 192.0.2.0/24
+# 차단 동작이 방화벽 체인을 건드리지 않게 한다(탐지와 로그만).
+banaction = dummy
+banaction_allports = dummy

@@ -1,9 +1,3 @@
-
-
-
-
-
-
 # Managed by Ansible - baseline common node environment
 export NODE_NAME="host-a"
 export NODE_HOSTNAME="host-a.dc.example.com"
@@ -18,6 +12,4 @@ export NODE_IDC="main"
 export NODE_ROLE="servers"
 export NODE_ADMIN_USER="admin-a"
 export NODE_SSH_PORT="22"
-
 export FOO="bar"
-

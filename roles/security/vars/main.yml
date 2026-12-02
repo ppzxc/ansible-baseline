@@ -1,0 +1,16 @@
+---
+# 내부 파생 값. 외부에서 바꾸지 않는다.
+_baseline_security_ssh_port: "{{ baseline_security_ssh_port | string }}"
+# ssh_port를 출발지 제한으로 열 때는 일반 TCP 포트 목록에서 뺀다.
+_baseline_security_tcp_ports: >-
+  {{ baseline_security_firewall_allowed_tcp_ports | map('string') | list
+  if baseline_security_ssh_allowed_source_ips | length == 0
+  else baseline_security_firewall_allowed_tcp_ports | map('string') | reject('equalto', _baseline_security_ssh_port) | list }}
+# 출발지 제한이 있으면 포트를 source 존에, 없으면 interface 존에 연다.
+_baseline_security_port_zone: >-
+  {{ baseline_security_firewall_source_zone if baseline_security_ssh_allowed_source_ips | length > 0
+  else baseline_security_firewall_interface_zone }}
+_baseline_security_ingress: >-
+  {{ baseline_security_firewall_ingress_rules
+  + ([{'port': baseline_security_ssh_port, 'proto': 'tcp', 'sources': baseline_security_ssh_allowed_source_ips}]
+  if baseline_security_ssh_allowed_source_ips | length > 0 else []) }}

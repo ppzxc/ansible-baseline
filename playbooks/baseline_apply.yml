@@ -15,3 +15,8 @@
       ansible.builtin.import_role:
         name: common
       tags: [common, base]
+
+    - name: Apply the security hardening
+      ansible.builtin.import_role:
+        name: security
+      tags: [security]

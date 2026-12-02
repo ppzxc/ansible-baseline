@@ -1,0 +1,14 @@
+[sshd]
+enabled = true
+port = {{ baseline_security_ssh_port }}
+logpath = %(sshd_log)s
+backend = %(sshd_backend)s
+maxretry = {{ baseline_security_fail2ban_maxretry }}
+findtime = {{ baseline_security_fail2ban_findtime }}
+bantime = {{ baseline_security_fail2ban_bantime }}
+ignoreip = 127.0.0.1/8 ::1 {{ baseline_security_admin_subnets | join(' ') }}
+{% if baseline_security_fail2ban_banaction | length > 0 %}
+# 차단 동작이 방화벽 체인을 건드리지 않게 한다(탐지와 로그만).
+banaction = {{ baseline_security_fail2ban_banaction }}
+banaction_allports = {{ baseline_security_fail2ban_banaction }}
+{% endif %}

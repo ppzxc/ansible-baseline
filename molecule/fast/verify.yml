@@ -1,0 +1,81 @@
+---
+- name: Verify the base OS
+  ansible.builtin.import_playbook: verify_common.yml
+
+- name: Verify the security hardening
+  hosts: all
+  gather_facts: false
+  become: true
+  vars:
+    key: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_ed25519"
+  tasks:
+    - name: Read the effective sshd settings
+      ansible.builtin.command: /usr/sbin/sshd -T
+      register: sshd_effective
+      changed_when: false
+    - name: The hardening directives are effective
+      ansible.builtin.assert:
+        that:
+          - "'permitrootlogin no' in sshd_effective.stdout_lines"
+          - "'maxauthtries 3' in sshd_effective.stdout_lines"
+          - "'clientaliveinterval 300' in sshd_effective.stdout_lines"
+
+    - name: Copy the test key into the container
+      ansible.builtin.copy:
+        src: "{{ key }}"
+        dest: /tmp/baseline-fast.key
+        mode: "0600"
+        owner: root
+    - name: The Automation Identity still logs in over ssh and has sudo after hardening
+      ansible.builtin.command: >-
+        ssh -i /tmp/baseline-fast.key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        baseline-admin@localhost sudo -n id -u
+      register: ssh_login
+      changed_when: false
+      failed_when: ssh_login.stdout | trim != "0"
+    - name: Root cannot log in
+      ansible.builtin.command: >-
+        ssh -i /tmp/baseline-fast.key -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+        root@localhost true
+      register: root_login
+      changed_when: false
+      failed_when: root_login.rc == 0
+    - name: Remove the test key
+      ansible.builtin.file:
+        path: /tmp/baseline-fast.key
+        state: absent
+
+    - name: Read the work zone
+      ansible.builtin.slurp:
+        src: /etc/firewalld/zones/work.xml
+      register: work_zone
+    - name: The managed firewall inputs are written and the unmanaged reapply changed nothing
+      ansible.builtin.assert:
+        that:
+          - "'port=\"8080\"' in (work_zone.content | b64decode)"
+          - "'198.51.100.0/24' in (work_zone.content | b64decode)"
+          - "'8081' not in (work_zone.content | b64decode)"
+    - name: Read the dmz zone
+      ansible.builtin.slurp:
+        src: /etc/firewalld/zones/dmz.xml
+      register: dmz_zone
+    - name: The unmanaged reapply did not add the new dmz port
+      ansible.builtin.assert:
+        that:
+          - "'9100' in (dmz_zone.content | b64decode)"
+          - "'9200' not in (dmz_zone.content | b64decode)"
+
+    - name: Read the sudo policy
+      ansible.builtin.slurp:
+        src: /etc/sudoers.d/99-security-policy
+      register: sudo_policy
+    - name: The sudo policy is written
+      ansible.builtin.assert:
+        that: "'timestamp_timeout=15' in (sudo_policy.content | b64decode)"
+    - name: Read the journald drop-in
+      ansible.builtin.slurp:
+        src: /etc/systemd/journald.conf.d/50-persistent.conf
+      register: journald
+    - name: The journal is persistent
+      ansible.builtin.assert:
+        that: "'Storage=persistent' in (journald.content | b64decode)"

@@ -1,0 +1,31 @@
+---
+# 지울 계정과 그대로 둘 계정, sshd와 시험 키를 미리 만든다. 이 실행이 만든 것이 아니라서 롤이 건드리면 안 되거나, 롤 밖의 전제다.
+- name: Prepare the test key on the controller
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: Create the Automation Identity test key pair
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N "" -C baseline-fast -f {{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_ed25519
+        creates: "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/id_ed25519"
+
+- name: Prepare the container
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Install sshd and the ssh client
+      ansible.builtin.dnf:
+        name: [openssh-server, openssh-clients, firewalld]
+        state: present
+    - name: Create the host keys
+      ansible.builtin.command: ssh-keygen -A
+      changed_when: false
+    - name: Create the account this run removes
+      ansible.builtin.user:
+        name: stale-user
+        state: present
+    - name: Create the account this run leaves
+      ansible.builtin.user:
+        name: keep-user
+        state: present
