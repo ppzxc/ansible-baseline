@@ -24,11 +24,11 @@ uv run ansible-playbook site.yml -e baseline_apply=true
 | 플레이북 경로 | `playbooks/baseline.yml` |
 | 인벤토리 | 대상 호스트와 아래 그룹을 가진 인벤토리 |
 | SSH 키 | None. 접속 정보는 실행 중 OpenBao에서 풀어 쓴다 |
-| Environment 이름 | `provision` |
+| Environment 이름 | `baseline` |
 | 설문 | `target_hosts`(필수), `target_removed_users`(선택) |
 | 스케줄 | 없음. 사람이 실행한다 |
 
-Environment `provision`에는 OpenBao AppRole 값만 둔다.
+Environment `baseline`에는 OpenBao AppRole `baseline`의 값만 둔다. 기존 템플릿의 Environment `provision`과 섞지 않는다(그쪽 AppRole은 정책이 다르다).
 
 | 변수 | 뜻 |
 | --- | --- |
@@ -70,6 +70,7 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 
 ## 실패 대응
 
+- **`허용 목록(provision_allowed)에 없는 호스트`로 멈췄다.** `provision_allowed`가 비어 있으면 전부 거부하는 것이 기본이다. 적용할 호스트를 이 그룹에 넣은 뒤 다시 실행한다. 대상 없이 돌려 OpenBao `baseline.enabled`가 고른 호스트도 같은 검사를 받는다.
 - **SSH가 잠겼다.** 출발지 제한은 적용 전에 `sshd -T`로 가드를 확인하고, 막힐 것 같으면 블록을 되돌린다(SEC-070~074). 그래도 접속이 안 되면 콘솔로 들어가 `/etc/ssh/sshd_config`의 `# BEGIN ANSIBLE MANAGED sshd source restriction` 블록을 지우고 sshd를 다시 시작한다. 새 출발지는 `baseline_security_ssh_source_allowed`에 더해 다시 적용한다.
 - **방화벽이 막았다.** 콘솔에서 방화벽 규칙을 확인하고 필요한 포트를 `baseline_security_firewall_allowed_tcp_ports`에 더한다. 방화벽을 건드리지 않아야 하는 호스트는 `firewall_unmanaged` 그룹에 넣는다.
 - **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
