@@ -156,16 +156,50 @@ def select_run(
     return {"hosts": ordered, "source": source, "check_only": not confirmed}
 
 
-def _request(urlopen: Any, url: str, token: str, namespace: str, context: ssl.SSLContext) -> tuple[int, Any]:
-    request = urllib.request.Request(
-        url,
-        headers={"X-Vault-Token": token, "X-Vault-Namespace": namespace},
-    )
+def _request(
+    urlopen: Any, url: str, token: str, namespace: str, context: ssl.SSLContext, body: dict[str, str] | None = None
+) -> tuple[int, Any]:
+    headers = {"X-Vault-Namespace": namespace}
+    if token:
+        headers["X-Vault-Token"] = token
+    data = json.dumps(body).encode() if body is not None else None
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST" if body is not None else "GET")
     try:
         with urlopen(request, timeout=15, context=context) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as error:
         return error.code, None
+
+
+def _context(cacert: str | None, skip_verify: bool) -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    if skip_verify:
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+    elif cacert:
+        context.load_verify_locations(cacert)
+    return context
+
+
+def approle_login(
+    urlopen: Any,
+    addr: str,
+    role_id: str,
+    secret_id: str,
+    namespace: str = "infra",
+    cacert: str | None = None,
+    skip_verify: bool = False,
+) -> str:
+    """AppRole로 로그인해 클라이언트 토큰을 받는다. 실패 메시지에는 경로와 상태만 있다."""
+    path = "/v1/auth/approle/login"
+    status, body = _request(
+        urlopen, addr.rstrip("/") + path, "", namespace, _context(cacert, skip_verify),
+        {"role_id": role_id, "secret_id": secret_id},
+    )
+    token = ((body or {}).get("auth") or {}).get("client_token") if isinstance(body, Mapping) else None
+    if status != 200 or not isinstance(token, str) or not token:
+        raise SelectError(f"OpenBao 로그인 실패 {path} status={status}")
+    return token
 
 
 def fetch_enabled_hosts(
@@ -177,12 +211,7 @@ def fetch_enabled_hosts(
     skip_verify: bool = False,
 ) -> list[str]:
     """OpenBao `inventory/assets`에서 `baseline.enabled`가 true인 호스트. 404 문서는 대상이 아니다."""
-    context = ssl.create_default_context()
-    if skip_verify:
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-    elif cacert:
-        context.load_verify_locations(cacert)
+    context = _context(cacert, skip_verify)
     root = addr.rstrip("/")
     status, listing = _request(urlopen, f"{root}/v1/inventory/metadata/assets?list=true", token, namespace, context)
     if status != 200 or not isinstance(listing, Mapping):
@@ -203,18 +232,21 @@ def fetch_enabled_hosts(
 
 
 def enabled_hosts_from_env(urlopen: Any = urllib.request.urlopen) -> list[str]:
-    """주소와 토큰은 `VAULT_ADDR`/`VAULT_TOKEN`이고, 없으면 `OPENBAO_URL`/`OPENBAO_TOKEN`이다."""
-    addr = (os.environ.get("VAULT_ADDR") or os.environ.get("OPENBAO_URL") or "").strip()
-    token = os.environ.get("VAULT_TOKEN") or os.environ.get("OPENBAO_TOKEN") or ""
-    if not addr or not token.strip():
-        raise SelectError("OpenBao 주소와 토큰이 없습니다. target_hosts를 주거나 VAULT_ADDR과 VAULT_TOKEN을 설정하십시오")
-    namespace = (os.environ.get("VAULT_NAMESPACE") or "infra").strip() or "infra"
-    skip = (os.environ.get("VAULT_SKIP_VERIFY") or "").strip().lower() in _APPLY_TRUE
-    return fetch_enabled_hosts(
-        urlopen,
-        addr,
-        token,
-        namespace,
-        (os.environ.get("VAULT_CACERT") or "").strip() or None,
-        skip,
-    )
+    """주소는 `VAULT_ADDR`(없으면 `OPENBAO_URL`)다.
+
+    토큰은 `VAULT_TOKEN`(없으면 `OPENBAO_TOKEN`)이 있으면 그것을 쓰고, 없으면 `VAULT_ROLE_ID`와 `VAULT_SECRET_ID`로 AppRole 로그인한다.
+    """
+    env = os.environ
+    addr = (env.get("VAULT_ADDR") or env.get("OPENBAO_URL") or "").strip()
+    token = (env.get("VAULT_TOKEN") or env.get("OPENBAO_TOKEN") or "").strip()
+    role_id, secret_id = (env.get("VAULT_ROLE_ID") or "").strip(), (env.get("VAULT_SECRET_ID") or "").strip()
+    if not addr or not (token or (role_id and secret_id)):
+        raise SelectError(
+            "OpenBao 주소와 인증이 없습니다. target_hosts를 주거나 VAULT_ADDR과 VAULT_ROLE_ID, VAULT_SECRET_ID를 설정하십시오"
+        )
+    namespace = (env.get("VAULT_NAMESPACE") or "infra").strip() or "infra"
+    skip = (env.get("VAULT_SKIP_VERIFY") or "").strip().lower() in _APPLY_TRUE
+    cacert = (env.get("VAULT_CACERT") or "").strip() or None
+    if not token:
+        token = approle_login(urlopen, addr, role_id, secret_id, namespace, cacert, skip)
+    return fetch_enabled_hosts(urlopen, addr, token, namespace, cacert, skip)

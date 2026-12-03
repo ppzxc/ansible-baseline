@@ -38,7 +38,7 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 | `VAULT_CACERT` | 선택. 사설 CA 파일 |
 | `VAULT_SKIP_VERIFY` | 선택. 인증서 검증 끔 |
 
-현재 이 저장소의 대상 선택 코드(`baseline_select`)가 OpenBao 목록을 읽을 때는 토큰(`VAULT_TOKEN`, 또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)을 쓴다. AppRole 로그인으로 그 토큰을 얻는 연결은 아직 이 저장소에 없고 사람이 하는 전환 작업(이슈 10)에서 맞춘다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
+대상 선택 코드(`baseline_select`)는 `target_hosts`가 없을 때만 OpenBao를 읽는다. `VAULT_ROLE_ID`와 `VAULT_SECRET_ID`로 AppRole 로그인해 토큰을 얻는다. 개발에서는 토큰(`VAULT_TOKEN`, 또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이 있으면 로그인 없이 그것을 쓴다. 목록(`inventory/metadata/assets`)을 읽으려면 AppRole 정책에 그 경로의 list가 있어야 한다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
 
 ## 실행 변수
 
