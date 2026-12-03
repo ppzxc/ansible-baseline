@@ -24,7 +24,7 @@ pr-01 → pr-02 → pr-03 → pr-04 → pr-05 → pr-08 → pr-09 → pr-10
 
 구조는 `/home/ppzxc/projects/ansible-provisioning`의 트리를 따른다. 컬렉션은 `ppzxc.baseline` 0.1.0, 라이선스 GPL-3.0-or-later, Galaxy에 올리지 않는다. 변수 접두어는 `baseline_<롤>_*`이다. `ansible-core==2.21.4`, Python 3.14, ansible-lint 프로파일 `production`, `offline: true`. 컬렉션 요구는 `ansible.posix` 2.1.0과 `community.general` 14.0.1이다. `var-naming[no-role-prefix]`는 이 접두어 때문에 건너뛴다.
 
-진입은 `site.yml`이 `playbooks/baseline.yml`을 import 하는 한 줄이다. Semaphore 템플릿의 플레이북 경로는 `playbooks/baseline.yml`이다. 대상 순위는 env `target_hosts`, OpenBao Asset 문서의 `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 호스트를 하나 또는 여러 개 주면 그 호스트만 적용한다. env에 대상이 없으면 OpenBao에 표시된 호스트 전체이고, 그 실행은 check와 diff만 한다. 전체를 적용하려면 env `baseline_apply=true`가 있어야 한다. `servers:loadbalancers` 기본값은 두지 않는다. 템플릿의 SSH 키는 None, Environment 이름은 `provision`, 설문은 필수 `target_hosts`와 선택 `target_removed_users`, 스케줄은 없다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
+진입은 `site.yml`이 `playbooks/baseline.yml`을 import 하는 한 줄이다. Semaphore 템플릿의 플레이북 경로는 `playbooks/baseline.yml`이다. 대상 순위는 env `target_hosts`, OpenBao Asset 문서의 `baseline.enabled`, 인벤토리 `baseline_enabled`다. env에 호스트를 하나 또는 여러 개 주면 그 호스트만 적용한다. env에 대상이 없으면 OpenBao에 표시된 호스트 전체이고, 그 실행은 check와 diff만 한다. 전체를 적용하려면 env `baseline_apply=true`가 있어야 한다. `servers:loadbalancers` 기본값은 두지 않는다. 템플릿의 SSH 키는 None, Environment 이름은 `baseline`(이슈 27에서 바꿨다), 설문은 필수 `target_hosts`와 선택 `target_removed_users`, 스케줄은 없다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
 
 설정 해석은 한 함수다. 순위는 환경 변수, OpenBao, 인벤토리, 롤 기본값이다. 빈 문자열은 없는 값이다. 호스트에 묶인 키는 환경 변수를 읽지 않는다. 비밀은 환경 변수와 OpenBao만 본다. 인벤토리에 비밀 키가 있으면 값을 출력하지 않고 실패한다. 필수 OpenBao 문서가 없으면 경로, 상태, 키 이름만 남기고 실패한다.
 
