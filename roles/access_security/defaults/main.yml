@@ -16,6 +16,5 @@ baseline_access_security_boundary_enabled: true
 baseline_access_security_boundary_metadata_path: /etc/boundary/node-metadata.json
 baseline_access_security_boundary_target_type: ssh
 baseline_access_security_boundary_target_port: "{{ ansible_port | default(22) }}"
-baseline_access_security_boundary_worker_tags:
-  - datacenter=idc-main
-  - env=production
+# 운영 값(데이터센터, 환경 등)은 저장소에 두지 않고 OpenBao나 인벤토리에서 받는다. 비면 tags는 빈 목록이다.
+baseline_access_security_boundary_worker_tags: []

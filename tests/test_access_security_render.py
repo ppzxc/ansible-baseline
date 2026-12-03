@@ -46,9 +46,20 @@ def test_principals_follow_the_account_override() -> None:
 
 
 def test_boundary_metadata_matches_golden_and_is_json() -> None:
-    text = _render("boundary-node-metadata.json.j2", _baseline_access_security_provisioned_at="2026-01-02 03:04:05")
+    tags = ["datacenter=dc-a", "env=test"]
+    text = _render(
+        "boundary-node-metadata.json.j2",
+        baseline_access_security_boundary_worker_tags=tags,
+        _baseline_access_security_provisioned_at="2026-01-02 03:04:05",
+    )
     assert text == (GOLDEN / "boundary-metadata.golden").read_text(encoding="utf-8")
-    assert json.loads(text)["tags"] == DEFAULTS["baseline_access_security_boundary_worker_tags"]
+    assert json.loads(text)["tags"] == tags
+
+
+def test_boundary_worker_tags_default_to_empty_and_render_an_empty_list() -> None:
+    assert DEFAULTS["baseline_access_security_boundary_worker_tags"] == []
+    text = _render("boundary-node-metadata.json.j2", _baseline_access_security_provisioned_at="t")
+    assert json.loads(text)["tags"] == []
 
 
 def test_boundary_metadata_falls_back_to_ansible_host_without_a_default_route() -> None:
