@@ -13,7 +13,6 @@ SELECTION_GROUP_PREFIXES = (
     "host_agents_",
     "host_audit_",
     "firewall_",
-    "funa_cluster",
     "provision_",
     "setup_",
     "agents_only",

@@ -1192,18 +1192,15 @@ def test_apply_play_detects_first_and_imports_each_role_per_path():
         "common",
         "common",
         "docker_engine",
-        "funa_env",
         "security",
         "security",
         "access_security",
     ]
 
 
-def test_docker_engine_and_funa_env_are_off_on_the_raw_path_even_standalone():
+def test_docker_engine_is_off_on_the_raw_path_even_standalone():
     docker = (ROOT / "roles/docker_engine/vars/main.yml").read_text(encoding="utf-8")
-    funa = (ROOT / "roles/funa_env/defaults/main.yml").read_text(encoding="utf-8")
     assert "not (baseline_raw_path | default(false) | bool)" in docker
-    assert "not (baseline_raw_path | default(false) | bool)" in funa
     for t in _walk(_load("roles/docker_engine/tasks/main.yml")):
         if "RedHat" in str(t.get("when")):
             assert "_baseline_docker_engine_supported" in str(t["when"]), t["name"]
@@ -1356,7 +1353,7 @@ def test_check_on_a_raw_host_runs_no_raw_change_task(tmp_path, release):
         assert not res.get("changed"), name
         if res["action"] == "ansible.builtin.raw":
             assert task["path"].startswith(str(DETECT)), name
-        for role in ("docker_engine", "funa_env", "access_security"):
+        for role in ("docker_engine", "access_security"):
             assert f"/roles/{role}/" not in task["path"], name
     change_tasks = [t["name"] for t in _raw_tasks() if t.get("changed_when") is not False]
     assert len(change_tasks) > 25

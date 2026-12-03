@@ -24,12 +24,11 @@ ROLE_DOCS = {
     "security": "security.md",
     "access_security": "access-security.md",
     "docker_engine": "docker-engine.md",
-    "funa_env": "funa-env.md",
 }
 ID = r"[A-Z]+-\d{3}(?:-[A-Z]+)?"
 TASK_NAME = re.compile(r"""^\s*-?\s*name:\s*["']?\[(?P<id>""" + ID + r""")\]\s*(?P<name>.+?)["']?\s*$""")
 DOC_ROW = re.compile(r"^\|\s*\[(?P<id>" + ID + r")\]\s*\|\s*(?P<name>.+?)\s*\|\s*(?P<link>[^|]+?)\s*\|\s*$")
-ID_TOKEN = re.compile(r"\b(?:COMMON|SEC|ACC|DOC|FUNA)-\d{3}(?:-[A-Z]+)?\b")
+ID_TOKEN = re.compile(r"\b(?:COMMON|SEC|ACC|DOC)-\d{3}(?:-[A-Z]+)?\b")
 LINK = re.compile(r"^(unit|molecule:[a-z_]+)$")
 
 

@@ -35,11 +35,10 @@ OpenBao는 네임스페이스 `infra`, KV v2 마운트 `inventory/`와 `secrets/
 - `inventory/assets/<host>`, `inventory/assets/<host>/endpoints`
 - `secrets/assets/<host>/credentials/<name>`, `secrets/automation/ssh`
 - `inventory/operators/<account>`
-- FUNA 그룹만 `inventory/services/funa`, `secrets/services/funa/proxy`, `secrets/services/funa/vrrp`, credential `cloudflare`
 
 그룹 공통 운영 값은 `inventory/config/common`이다. `inventory-base` 정책이 이 경로를 이미 허용하고, 현재 롤은 읽지 않는다. 새 마운트는 만들지 않는다. 호스트 문서는 그 공통 문서보다 우선한다. 대상 선택, 허용 그룹, 제외 그룹, raw 덮어쓰기, `firewall_unmanaged`, `funa_cluster` 소속은 인벤토리와 extra var에 남긴다. Git의 롤 기본값에는 운영 방화벽, SSH 상세, IP, 포트를 넣지 않는다. 테스트는 가짜 값만 쓴다.
 
-롤 순서는 `common`, `docker_engine`, `funa_env`, `security`, `access_security`다. 태그는 지금과 같다. `validate`, `resolve`, `cleanup`은 `always`다. `provision_excluded`는 `provision_allowed`보다 세다. 허용 목록이 비면 전부 거부한다. 기본 최대 대수는 5다. `raw_provisioning_path`가 있으면 `/etc/redhat-release` 판별보다 우선한다. raw 변경 태스크는 `--check`에서 건너뛴다.
+롤 순서는 `common`, `docker_engine`, `security`, `access_security`다(`funa_env`는 이슈 21에서 뺐다). 태그는 지금과 같다. `validate`, `resolve`, `cleanup`은 `always`다. `provision_excluded`는 `provision_allowed`보다 세다. 허용 목록이 비면 전부 거부한다. 기본 최대 대수는 5다. `raw_provisioning_path`가 있으면 `/etc/redhat-release` 판별보다 우선한다. raw 변경 태스크는 `--check`에서 건너뛴다.
 
 각 PR의 성능 상자는 같다. 부모 커밋에서 그 PR의 live 명령을 `time -p`로 재고, `real` 초를 PR 검증 기록에 적는다. 이 PR의 같은 명령이 부모 `real`의 2배를 넘으면 실패다. 부모에 그 명령이 없으면 측정만 기록하고, 비교 실패 값은 두지 않는다.
 
