@@ -3,6 +3,6 @@
   "ip": "192.0.2.10",
   "target_type": "ssh",
   "target_port": 22,
-  "tags": ["datacenter=idc-main", "env=production"],
+  "tags": ["datacenter=dc-a", "env=test"],
   "provisioned_at": "2026-01-02 03:04:05"
 }
