@@ -10,7 +10,9 @@ from typing import Self
 import pytest
 from ansible_collections.ppzxc.baseline.plugins.module_utils.select_run import (
     SelectError,
+    approle_login,
     enabled_host_names,
+    enabled_hosts_from_env,
     fetch_enabled_hosts,
     select_run,
 )
@@ -116,3 +118,78 @@ def test_openbao_read_keeps_enabled_hosts_and_hides_the_token() -> None:
 
         fetch_enabled_hosts(deny, "https://bao.example", "super-secret")
     assert "super-secret" not in str(error.value)
+
+
+def _bao(pages: dict[str, object], seen: list[tuple[str, str, bytes | None]]):
+    def urlopen(request, timeout: int, context: object) -> _Body:
+        path = request.full_url.removeprefix("https://bao.example")
+        seen.append((request.get_method(), request.get_header("X-vault-token") or "", request.data))
+        return _Body(pages[path])
+
+    return urlopen
+
+
+def test_approle_login_returns_the_client_token() -> None:
+    seen: list[tuple[str, str, bytes | None]] = []
+    urlopen = _bao({"/v1/auth/approle/login": {"auth": {"client_token": "tok-1"}}}, seen)
+    assert approle_login(urlopen, "https://bao.example", "rid", "sid") == "tok-1"
+    method, token, data = seen[0]
+    assert (method, token) == ("POST", "")
+    assert json.loads(data or b"") == {"role_id": "rid", "secret_id": "sid"}
+
+
+@pytest.mark.parametrize("status", [400, 403])
+def test_approle_login_failure_hides_the_credentials(status: int) -> None:
+    def urlopen(request, timeout: int, context: object) -> _Body:
+        raise urllib.error.HTTPError(request.full_url, status, "no", hdrs=None, fp=None)  # type: ignore[arg-type]
+
+    with pytest.raises(SelectError, match=rf"/v1/auth/approle/login status={status}") as error:
+        approle_login(urlopen, "https://bao.example", "role-secret-x", "secret-secret-y")
+    assert "role-secret-x" not in str(error.value)
+    assert "secret-secret-y" not in str(error.value)
+
+
+def test_approle_login_without_a_token_in_the_answer_fails() -> None:
+    urlopen = _bao({"/v1/auth/approle/login": {"auth": {}}}, [])
+    with pytest.raises(SelectError, match="status=200"):
+        approle_login(urlopen, "https://bao.example", "r", "s")
+
+
+_PAGES = {
+    "/v1/auth/approle/login": {"auth": {"client_token": "tok-1"}},
+    "/v1/inventory/metadata/assets?list=true": {"data": {"keys": ["host-a"]}},
+    "/v1/inventory/data/assets/host-a": {"data": {"data": {"baseline": {"enabled": True}}}},
+}
+
+
+def test_env_with_only_approle_values_logs_in_then_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("VAULT_TOKEN", "OPENBAO_URL", "OPENBAO_TOKEN"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("VAULT_ADDR", "https://bao.example")
+    monkeypatch.setenv("VAULT_ROLE_ID", "rid")
+    monkeypatch.setenv("VAULT_SECRET_ID", "sid")
+    seen: list[tuple[str, str, bytes | None]] = []
+    assert enabled_hosts_from_env(_bao(_PAGES, seen)) == ["host-a"]
+    assert [m for m, _, _ in seen] == ["POST", "GET", "GET"]
+    assert {tok for _, tok, _ in seen[1:]} == {"tok-1"}
+
+
+def test_env_token_wins_over_approle_and_skips_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("VAULT_ADDR", "https://bao.example")
+    monkeypatch.setenv("VAULT_TOKEN", "dev-token")
+    monkeypatch.setenv("VAULT_ROLE_ID", "rid")
+    monkeypatch.setenv("VAULT_SECRET_ID", "sid")
+    seen: list[tuple[str, str, bytes | None]] = []
+    assert enabled_hosts_from_env(_bao(_PAGES, seen)) == ["host-a"]
+    assert all(m == "GET" and tok == "dev-token" for m, tok, _ in seen)
+
+
+def test_env_with_half_an_approle_pair_fails_without_a_request(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("VAULT_TOKEN", "OPENBAO_URL", "OPENBAO_TOKEN", "VAULT_SECRET_ID"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("VAULT_ADDR", "https://bao.example")
+    monkeypatch.setenv("VAULT_ROLE_ID", "rid")
+    seen: list[tuple[str, str, bytes | None]] = []
+    with pytest.raises(SelectError, match="인증이 없습니다"):
+        enabled_hosts_from_env(_bao(_PAGES, seen))
+    assert seen == []
