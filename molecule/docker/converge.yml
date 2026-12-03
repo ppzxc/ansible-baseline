@@ -1,5 +1,5 @@
 ---
-- name: Converge Docker Engine and the FUNA Cluster environment files
+- name: Converge Docker Engine
   hosts: all
   gather_facts: true
   become: true
@@ -9,4 +9,3 @@
         tier: admin
   roles:
     - docker_engine
-    - funa_env

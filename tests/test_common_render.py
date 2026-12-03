@@ -51,7 +51,7 @@ def test_render_matches_golden(name: str, template: str, ctx: dict) -> None:
         (["host_agents_backup_only", "servers"], "servers"),
         (["host_audit_excluded", "host_agents_excluded", "servers"], "servers"),
         (["all", "loadbalancers"], "loadbalancers"),
-        (["firewall_unmanaged", "funa_cluster", "servers"], "servers"),
+        (["firewall_unmanaged", "servers"], "servers"),
         (["agents_only", "provision_excluded", "servers", "setup_partial"], "servers"),
         (["host_agents_excluded"], "server"),
         ([], "server"),

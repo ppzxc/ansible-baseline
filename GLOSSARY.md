@@ -46,7 +46,3 @@ _Avoid_: 서비스 계정, root
 **Audit Watch Key**:
 auditd 규칙이 남기는 키. 키 집합과 규칙 모양은 `docs/spec/audit-watch-keys.md` 표 하나다. 표에 없는 키는 테스트가 막는다
 _Avoid_: 감사 태그
-
-**FUNA Cluster**:
-인벤토리 그룹 `funa_cluster`에 속한 호스트 묶음. 이 호스트에만 `/etc/funa-cluster/` 환경 파일을 만든다. 비밀 파일은 `0640 root:dockermgmt`다
-_Avoid_: FUNA 서버 전체

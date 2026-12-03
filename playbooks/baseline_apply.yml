@@ -1,6 +1,6 @@
 ---
 # CentOS 6/7 raw 경로 호스트에는 python3가 없어 fact를 모을 수 없다. 판별이 먼저 돌고, setup은 raw 경로가 아닌 호스트만 부른다.
-# 롤마다 현대 경로(main)와 raw 경로(tasks_from: raw)를 따로 import 한다. Docker Engine, FUNA, 접근 제어는 raw 경로가 없다.
+# 롤마다 현대 경로(main)와 raw 경로(tasks_from: raw)를 따로 import 한다. Docker Engine, 접근 제어는 raw 경로가 없다.
 - name: Baseline apply
   hosts: baseline_targets
   gather_facts: false
@@ -35,12 +35,6 @@
         name: docker_engine
       when: not (baseline_raw_path | bool)
       tags: [docker, containers]
-
-    - name: Apply the FUNA Cluster environment files
-      ansible.builtin.import_role:
-        name: funa_env
-      when: not (baseline_raw_path | bool)
-      tags: [funa, env]
 
     - name: Apply the security hardening
       ansible.builtin.import_role:

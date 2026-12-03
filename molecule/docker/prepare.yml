@@ -1,5 +1,5 @@
 ---
-# 롤 밖의 전제: 계정 하나와, 그룹 쓰기가 열린 keepalived 설정 디렉터리.
+# 롤 밖의 전제: 계정 하나.
 - name: Prepare the containers
   hosts: all
   gather_facts: false
@@ -8,16 +8,3 @@
       ansible.builtin.user:
         name: baseline-admin
         state: present
-
-    - name: Create a keepalived config directory that is writable by a group
-      ansible.builtin.file:
-        path: /opt/services/vrrp/config
-        state: directory
-        mode: "2775"
-        recurse: false
-
-    - name: Create a keepalived script that is writable by a group
-      ansible.builtin.copy:
-        content: "#!/bin/sh\n"
-        dest: /opt/services/vrrp/config/check.sh
-        mode: "0775"

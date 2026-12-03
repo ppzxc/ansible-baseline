@@ -1,6 +1,6 @@
 # ansible-baseline
 
-서버 초기 구성(baseline)을 적용하는 Ansible playbook이다. 롤은 `common`, `docker_engine`, `funa_env`, `security`, `access_security` 순서로 돈다. 용어는 `GLOSSARY.md`, 명세는 `docs/spec/`다.
+서버 초기 구성(baseline)을 적용하는 Ansible playbook이다. 롤은 `common`, `docker_engine`, `security`, `access_security` 순서로 돈다. 용어는 `GLOSSARY.md`, 명세는 `docs/spec/`다.
 
 ## 실행
 
@@ -57,9 +57,8 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 | --- | --- |
 | `provision_allowed` | 적용을 허용하는 호스트. 비어 있으면 전부 거부한다 |
 | `provision_excluded` | 적용을 막는 호스트. `provision_allowed`보다 우선한다 |
-| `funa_cluster` | FUNA Cluster 소속. 이 호스트에만 `/etc/funa-cluster/`를 만든다 |
 | `firewall_unmanaged` | 방화벽을 관리하지 않는 호스트. 방화벽 태스크를 모두 건너뛰어 입력이 바뀌어도 설정이 그대로다 |
-| `servers`, `loadbalancers` 같은 역할 그룹 | 노드 역할(`NODE_ROLE`)은 호스트가 속한 그룹 중 `all`과 선택·관리용 그룹(`provision_*`, `firewall_*`, `funa_cluster`, `setup_*`, `host_agents_*`, `host_audit_*`, `agents_only`)을 뺀 첫 그룹 이름이다. 기본 역할 그룹은 두지 않고, 없으면 `server`다 |
+| `servers`, `loadbalancers` 같은 역할 그룹 | 노드 역할(`NODE_ROLE`)은 호스트가 속한 그룹 중 `all`과 선택·관리용 그룹(`provision_*`, `firewall_*`, `setup_*`, `host_agents_*`, `host_audit_*`, `agents_only`)을 뺀 첫 그룹 이름이다. 기본 역할 그룹은 두지 않고, 없으면 `server`다 |
 
 호스트 변수 `raw_provisioning_path`(true/false)는 CentOS 6/7 raw 경로를 강제하거나 끈다. 없으면 `/etc/redhat-release`로 판별한다. 아래 Raw Provisioning Path 절을 본다.
 
@@ -74,8 +73,6 @@ Environment `provision`에는 OpenBao AppRole 값만 둔다.
 - **SSH가 잠겼다.** 출발지 제한은 적용 전에 `sshd -T`로 가드를 확인하고, 막힐 것 같으면 블록을 되돌린다(SEC-070~074). 그래도 접속이 안 되면 콘솔로 들어가 `/etc/ssh/sshd_config`의 `# BEGIN ANSIBLE MANAGED sshd source restriction` 블록을 지우고 sshd를 다시 시작한다. 새 출발지는 `baseline_security_ssh_source_allowed`에 더해 다시 적용한다.
 - **방화벽이 막았다.** 콘솔에서 방화벽 규칙을 확인하고 필요한 포트를 `baseline_security_firewall_allowed_tcp_ports`에 더한다. 방화벽을 건드리지 않아야 하는 호스트는 `firewall_unmanaged` 그룹에 넣는다.
 - **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
-- **FUNA 비밀이 빠졌다.** 그 호스트만 환경 파일을 만들기 전에 실패하고, 메시지에는 문서 경로와 키 이름만 나온다. OpenBao 문서를 채운 뒤 `--tags funa,env`로 다시 적용한다. 비밀 env 파일은 `0640 root:dockermgmt`다. 소유나 권한이 다르면 같은 태그로 다시 적용한다.
-- **시크릿 파일 권한이 틀렸다.** 호스트에서 `stat -c '%a %U:%G' /etc/funa-cluster/*.secrets.env`로 `640 root:dockermgmt`인지 본다. 다르면 손으로 고치지 말고 `--tags funa,env`로 다시 적용한다. 그룹 `dockermgmt`가 없으면 `docker_engine`이 먼저 돌아야 한다(`--tags docker,funa,env`). 시크릿 태스크는 `no_log`라 출력에 값이 없다.
 - **관리 계정으로 접속이 안 된다.** 서버 초기 구성이 끝났다는 표식은 Automation Identity로 관리 계정 SSH 접속이 되는 것이다. 접속이 안 되면 그 호스트는 아직 끝나지 않은 것이고, 접속 해석은 최초 접속 계정(`bootstrap_credential`)을 쓴다. 계정과 키는 `common` 롤(`--tags common`)이 만든다. 접속 정보가 없는 Asset 문서는 `[ACCESS-MISSING]`으로 실패한다.
 
 ## 명세와 검증
@@ -93,11 +90,10 @@ roles/common/                 기본 OS 롤. 태그 common, base. 변수는 base
 docs/spec/                    명세 표. 롤마다 한 파일이고, 고정 표 target-selection.md, completion-marker.md, audit-watch-keys.md 가 있다
 scripts/validate_specs.py     명세 ID 검증기. 표, 태스크 이름, 검증 경로가 1:1인지 본다
 roles/docker_engine/          Docker Engine 롤. Engine, Compose 플러그인, daemon.json, dockermgmt 그룹과 디렉터리 규약. 태그 docker, containers. 변수는 baseline_docker_engine_*
-roles/funa_env/               FUNA Cluster 환경 파일 롤. funa_cluster 그룹 호스트에만 /etc/funa-cluster 를 만든다. 태그 funa, env. 변수는 baseline_funa_env_*
 roles/security/               보안 하드닝 롤. 태그 security, ssh, firewall, audit. 변수는 baseline_security_*. tasks/raw.yml 이 CentOS 6/7 raw 경로다
 roles/access_security/       접근 제어 롤. OpenBao SSH CA 신뢰, principals, Boundary 메타데이터. 태그 access, openbao, boundary, ssh-ca. 변수는 baseline_access_security_*
 scripts/firewalld-docker.sh   Docker 방화벽 CLI. test_firewalld_docker.sh 가 시험한다
-molecule/                     default는 진입 흐름, docker는 Rocky 9 컨테이너 두 대(FUNA 그룹 안과 밖)에서 docker_engine, funa_env 롤을 돈다(dockerd는 띄우지 않는다), fast는 Rocky 9 컨테이너(Docker)에서 common, security, access_security 롤을 돈다,
+molecule/                     default는 진입 흐름, docker는 Rocky 9 컨테이너에서 docker_engine 롤을 돈다(dockerd는 띄우지 않는다), fast는 Rocky 9 컨테이너(Docker)에서 common, security, access_security 롤을 돈다,
                               audit는 가짜 auditctl로 감사 규칙 배포·적재·재적재를 본다(커널 적재는 시험하지 않는다),
                               raw는 릴리스 문자열만 CentOS 7로 준 Rocky 9 컨테이너에서 raw 경로를 돌고 --check가 raw 변경 태스크를 건너뛰는지 본다
 inventory/hosts.yml           예시 인벤토리. 가명만 둔다
@@ -107,11 +103,9 @@ collections/ansible_collections/ppzxc/baseline/   인접 컬렉션
 tests/                        pytest
 ```
 
-## Docker와 FUNA
+## Docker
 
-`docker_engine` 롤은 `common` 뒤, `funa_env` 롤은 그 바로 뒤에 돈다. `dockermgmt` 그룹이 `docker_engine`에서 생기기 때문이다. `funa_env`는 인벤토리 그룹 `funa_cluster` 소속 호스트에만 `/etc/funa-cluster/`를 만든다. 비밀이 든 `proxy.secrets.env`와 `vrrp.secrets.env`는 `0640 root:dockermgmt`다.
-
-환경 파일의 원천은 호스트 변수 `baseline_funa_env_docs`다. 키는 실제 문서 경로(`inventory/assets/<호스트>`, `inventory/services/funa`, `secrets/services/funa/proxy`, `secrets/services/funa/vrrp`, `secrets/assets/<호스트>/credentials/cloudflare`)다. 문서나 필수 키가 빠진 호스트만 실패하고, 메시지에는 경로와 키 이름만 나온다. OpenBao를 읽어 이 변수를 채우는 연결은 이 롤 밖이다.
+`docker_engine` 롤은 `common` 뒤에 돈다. `dockermgmt` 그룹과 서비스 디렉터리 규약을 만든다. FUNA Cluster 환경 파일은 이 저장소가 관리하지 않는다.
 
 `baseline_docker_engine_live`를 끄면 dockerd를 시작하거나 다시 시작하지 않는다. 컨테이너 시험용이다.
 
@@ -119,7 +113,7 @@ tests/                        pytest
 
 CentOS 6/7 호스트는 python3가 없어 모듈과 fact 수집이 돌지 않는다. 적용 플레이는 `gather_facts: false`로 시작하고 `playbooks/common/detect_raw_path.yml`이 먼저 돈다. 인벤토리 `raw_provisioning_path`(true/false)가 있으면 그 값이 이기고, 없으면 `/etc/redhat-release`가 CentOS·RHEL 6/7일 때 raw 경로다. 결과는 fact `baseline_raw_path`다. raw 호스트는 릴리스 문자열과 경로 프로브로 OS fact를 채우고, 릴리스 문자열을 읽지 못하면 그 호스트는 실패한다. 나머지 호스트는 `setup`으로 fact를 모은다.
 
-raw 경로는 `common`과 `security`의 `tasks/raw.yml`만 돈다. `docker_engine`, `funa_env`, `access_security`는 raw 경로에서 돌지 않는다. raw 태스크는 `ansible.builtin.raw`라 `--check`에서 모두 건너뛴다. 그래서 raw 호스트의 check 대조는 판별과 읽기 부분만 비교한다. 전환에서는 raw 경로 카나리를 따로 둔다(이슈 10). 현대 경로의 sshd 출발지 제한(`baseline_security_ssh_source_allowed`)은 raw 경로가 지원하지 않아 raw 호스트에는 적용하지 않고 경고만 남긴다.
+raw 경로는 `common`과 `security`의 `tasks/raw.yml`만 돈다. `docker_engine`, `access_security`는 raw 경로에서 돌지 않는다. raw 태스크는 `ansible.builtin.raw`라 `--check`에서 모두 건너뛴다. 그래서 raw 호스트의 check 대조는 판별과 읽기 부분만 비교한다. 전환에서는 raw 경로 카나리를 따로 둔다(이슈 10). 현대 경로의 sshd 출발지 제한(`baseline_security_ssh_source_allowed`)은 raw 경로가 지원하지 않아 raw 호스트에는 적용하지 않고 경고만 남긴다.
 
 ## 감사 규칙
 
