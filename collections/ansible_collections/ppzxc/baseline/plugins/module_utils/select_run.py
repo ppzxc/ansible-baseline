@@ -15,7 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 _APPLY_TRUE = {"true", "yes", "1", "on"}
 _APPLY_FALSE = {"", "false", "no", "0", "off"}
@@ -231,7 +231,17 @@ def fetch_enabled_hosts(
     return enabled_host_names(docs)
 
 
-def enabled_hosts_from_env(urlopen: Any = urllib.request.urlopen) -> list[str]:
+class OpenBaoEnv(NamedTuple):
+    """환경에서 읽은 OpenBao 접속 값. `token`은 로그인을 마친 것이다."""
+
+    addr: str
+    token: str
+    namespace: str
+    cacert: str | None
+    skip_verify: bool
+
+
+def openbao_from_env(urlopen: Any = urllib.request.urlopen) -> OpenBaoEnv:
     """주소는 `VAULT_ADDR`(없으면 `OPENBAO_URL`)다.
 
     토큰은 `VAULT_TOKEN`(없으면 `OPENBAO_TOKEN`)이 있으면 그것을 쓰고, 없으면 `VAULT_ROLE_ID`와 `VAULT_SECRET_ID`로 AppRole 로그인한다.
@@ -249,4 +259,10 @@ def enabled_hosts_from_env(urlopen: Any = urllib.request.urlopen) -> list[str]:
     cacert = (env.get("VAULT_CACERT") or "").strip() or None
     if not token:
         token = approle_login(urlopen, addr, role_id, secret_id, namespace, cacert, skip)
-    return fetch_enabled_hosts(urlopen, addr, token, namespace, cacert, skip)
+    return OpenBaoEnv(addr, token, namespace, cacert, skip)
+
+
+def enabled_hosts_from_env(urlopen: Any = urllib.request.urlopen) -> list[str]:
+    """환경의 OpenBao 값으로 `baseline.enabled` 호스트를 읽는다."""
+    bao = openbao_from_env(urlopen)
+    return fetch_enabled_hosts(urlopen, bao.addr, bao.token, bao.namespace, bao.cacert, bao.skip_verify)

@@ -85,6 +85,68 @@
             state: absent
           delegate_to: localhost
 
+- name: Resolve the OpenBao connections
+  hosts: baseline_targets
+  gather_facts: false
+  connection: local
+  vars:
+    baseline_key_path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ inventory_hostname }}.key"
+  tasks:
+    - name: Read the connection facts from OpenBao and write the temporary key
+      when: baseline_fake_openbao is not defined
+      tags: [always]
+      block:
+        # 모든 호스트가 접속에 실패하면 플레이북이 끝나 뒤의 정리 플레이가 돌지 않는다. 그때 남은 키는 다음 실행이 12시간 뒤 지운다.
+        - name: Find stale temporary keys left by aborted runs
+          ansible.builtin.find:
+            paths: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}"
+            patterns: ['baseline-*.key']
+            age: 12h
+          register: baseline_stale_keys
+          check_mode: false
+          run_once: true
+
+        - name: Remove stale temporary keys
+          ansible.builtin.file:
+            path: "{{ item.path }}"
+            state: absent
+          loop: "{{ baseline_stale_keys.files }}"
+          loop_control:
+            label: "{{ item.path | basename }}"
+          check_mode: false
+          run_once: true
+
+        - name: Read the connection facts
+          ppzxc.baseline.baseline_connect:
+            host: "{{ inventory_hostname }}"
+            key_path: "{{ baseline_key_path }}"
+          register: baseline_connection
+          check_mode: false
+          no_log: true
+
+        - name: Stop this host when its connection cannot be resolved
+          ansible.builtin.assert:
+            that: baseline_connection.error == ''
+            fail_msg: "{{ baseline_connection.error }}"
+            quiet: true
+
+        - name: Publish the connection
+          ansible.builtin.set_fact:
+            ansible_host: "{{ baseline_connection.address }}"
+            ansible_port: "{{ baseline_connection.port }}"
+            ansible_user: "{{ baseline_connection.user }}"
+            ansible_ssh_private_key_file: "{{ baseline_key_path }}"
+            # shortcut: 새 호스트 키를 받아들인다. 기존 프로비저닝 템플릿과 같다. known_hosts를 운영하게 되면 켠다.
+            ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          no_log: true
+
+        - name: Publish the privilege escalation
+          ansible.builtin.set_fact:
+            ansible_become_method: "{{ baseline_connection.become_method }}"
+            ansible_become_password: "{{ baseline_connection.become_password | default(omit, true) }}"
+          when: baseline_connection.become_method != ''
+          no_log: true
+
 - name: Preview OpenBao or inventory targets
   ansible.builtin.import_playbook: baseline_preview.yml
   when: hostvars['localhost'].baseline_check_only | bool
@@ -92,3 +154,18 @@
 - name: Apply env targets or a confirmed full run
   ansible.builtin.import_playbook: baseline_apply.yml
   when: not (hostvars['localhost'].baseline_check_only | bool)
+
+# localhost에서 돈다. 접속에 실패해 뒤 플레이에서 빠진 호스트의 키도 지운다.
+- name: Remove the temporary keys
+  hosts: localhost
+  gather_facts: false
+  connection: local
+  tags: [always]
+  tasks:
+    - name: Remove the temporary keys
+      ansible.builtin.file:
+        path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ item }}.key"
+        state: absent
+      loop: "{{ groups['baseline_targets'] | default([]) }}"
+      when: baseline_fake_openbao is not defined
+      check_mode: false
