@@ -136,6 +136,7 @@
             ansible_port: "{{ baseline_connection.port }}"
             ansible_user: "{{ baseline_connection.user }}"
             ansible_ssh_private_key_file: "{{ baseline_key_path }}"
+            ansible_python_interpreter: "{{ baseline_connection.python_interpreter }}"
             # shortcut: 새 호스트 키를 받아들인다. 기존 프로비저닝 템플릿과 같다. known_hosts를 운영하게 되면 켠다.
             ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
           no_log: true

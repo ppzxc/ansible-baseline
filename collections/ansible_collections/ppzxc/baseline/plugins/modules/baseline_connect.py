@@ -57,6 +57,10 @@ user:
   description: 관리 계정 이름.
   type: str
   returned: success
+python_interpreter:
+  description: 원격 Python 경로. 기본 C(/usr/bin/python3), Asset 문서 C(access.python_interpreter)가 있으면 그 값.
+  type: str
+  returned: success
 become_method:
   description: 승격 방식. 없으면 빈 문자열.
   type: str

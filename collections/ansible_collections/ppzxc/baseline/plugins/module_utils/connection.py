@@ -45,6 +45,18 @@ def _need(doc: Mapping[str, Any], key: str, where: str) -> Any:
     return doc[key]
 
 
+_PYTHON_DEFAULT = "/usr/bin/python3"
+_PYTHON_FORBIDDEN = ("venv", "semaphore", "/tmp")
+
+
+def _python_interpreter(asset: Mapping[str, Any], host: str) -> str:
+    """원격 Python. 접속 해석이 제어 노드에서 돌아 제어 노드의 경로가 호스트 변수로 남는 것을 막는다."""
+    value = (asset.get("access") or {}).get("python_interpreter") or _PYTHON_DEFAULT
+    if not isinstance(value, str) or not value.startswith("/") or any(bad in value for bad in _PYTHON_FORBIDDEN):
+        raise SelectError(f"inventory/assets/{host}의 access.python_interpreter는 venv, semaphore, tmp가 아닌 절대 경로여야 합니다")
+    return value
+
+
 def read_connection(read: Reader, host: str, preference: tuple[str, ...] = ("ssh",)) -> dict[str, Any]:
     """관리 계정의 키 로그인 사실. 키로 들어갈 수 없는 구성은 이유를 밝히고 실패한다."""
     asset = read(f"inventory/assets/{host}")
@@ -78,6 +90,7 @@ def read_connection(read: Reader, host: str, preference: tuple[str, ...] = ("ssh
         "port": int(port),
         "user": _need(cred, "username", cred_where),
         "private_key": _need(key_doc, "private_key", key_where),
+        "python_interpreter": _python_interpreter(asset, host),
         "become_method": "",
         "become_password": "",
     }
