@@ -51,6 +51,7 @@ def test_admin_credential_key_login_with_sudo() -> None:
         "port": 2222,
         "user": "baseline-admin",
         "private_key": KEY,
+        "python_interpreter": "/usr/bin/python3",
         "become_method": "sudo",
         "become_password": "",
     }
@@ -86,6 +87,19 @@ def test_unusable_connections_fail_with_a_reason_and_no_secret(override: dict, m
         read_connection(_read(_docs(**override)), "host-a")
     for secret in ("fake-key-body", "bot-secret-pw", "auto-key"):
         assert secret not in str(error.value)
+
+
+def test_python_interpreter_follows_the_asset_document() -> None:
+    asset = {"access": {"admin_credentials": ["ops"], "python_interpreter": "/usr/local/bin/python3.11"}}
+    facts = read_connection(_read(_docs(**{"inventory/assets/host-a": asset})), "host-a")
+    assert facts["python_interpreter"] == "/usr/local/bin/python3.11"
+
+
+@pytest.mark.parametrize("bad", ["python3", "/opt/semaphore/apps/ansible/venv/bin/python3", "/tmp/py", "/opt/venv/bin/python"])
+def test_python_interpreter_refuses_relative_and_controller_paths(bad: str) -> None:
+    asset = {"access": {"admin_credentials": ["ops"], "python_interpreter": bad}}
+    with pytest.raises(SelectError, match="access.python_interpreter"):
+        read_connection(_read(_docs(**{"inventory/assets/host-a": asset})), "host-a")
 
 
 def test_su_without_a_password_fails() -> None:
@@ -139,7 +153,7 @@ def test_write_key_is_0600_even_over_a_loose_existing_file(tmp_path: Path) -> No
 class _Bao(BaseHTTPRequestHandler):
     docs = _docs()
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         parts = self.path.removeprefix("/v1/").split("/data/", 1)
         doc = self.docs.get(f"{parts[0]}/{parts[1]}") if len(parts) == 2 and self.headers["X-Vault-Token"] == "dev-token" else None
         self.send_response(200 if doc is not None else 404)
