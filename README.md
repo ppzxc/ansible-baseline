@@ -40,6 +40,8 @@ Environment `baseline`에는 OpenBao AppRole `baseline`의 값만 둔다. 기존
 
 대상 선택 코드(`baseline_select`)는 `target_hosts`가 없을 때만 OpenBao를 읽는다. `VAULT_ROLE_ID`와 `VAULT_SECRET_ID`로 AppRole 로그인해 토큰을 얻는다. 개발에서는 토큰(`VAULT_TOKEN`, 또는 `OPENBAO_URL`과 `OPENBAO_TOKEN`)이 있으면 로그인 없이 그것을 쓴다. 목록(`inventory/metadata/assets`)을 읽으려면 AppRole 정책에 그 경로의 list가 있어야 한다. 호스트 이름, IP, 관리 번호는 이 저장소에 쓰지 않는다.
 
+접속 정보는 대상 호스트마다 OpenBao에서 읽는다(`baseline_connect`). Asset 문서의 `access.admin_credentials` 첫째 Credential로 SSH 키 로그인을 하고, Endpoint `ssh`의 주소와 포트, `become`(sudo 등)을 쓴다. 개인키는 `$TMPDIR/baseline-<호스트>.key`(0600)에 쓰고 실행이 끝나면 지운다. 모든 호스트가 접속에 실패해 플레이북이 일찍 끝나면 키가 남고, 다음 실행이 12시간 지난 키를 지운다. 호스트 키 확인은 하지 않는다(기존 프로비저닝 템플릿과 같다). 아직 지원하지 않는 구성은 그 호스트만 이유를 밝히고 실패한다: `access.admin_credentials`가 없음(`[ACCESS-MISSING]`), `via` 경유 Endpoint, passphrase가 있는 키, 비밀번호 Credential(부트스트랩 접속).
+
 ## 실행 변수
 
 | 변수 | env | 뜻 |
