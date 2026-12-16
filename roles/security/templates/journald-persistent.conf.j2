@@ -1,2 +1,5 @@
 [Journal]
 Storage={{ baseline_security_journald_storage }}
+SystemMaxUse={{ baseline_security_journald_system_max_use }}
+MaxRetentionSec={{ baseline_security_journald_max_retention_sec }}
+ForwardToSyslog={{ 'yes' if baseline_security_journald_forward_to_syslog else 'no' }}

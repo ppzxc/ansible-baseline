@@ -303,6 +303,20 @@ def raw_yum_cmd(packages, optional=False):
     )
 
 
+def raw_yum_remove_cmd(packages):
+    """Remove installed packages only; echo the marker if anything was removed."""
+    packages = list(packages or [])
+    if not packages:
+        return "true"
+    pkgs = " ".join(shlex.quote(p) for p in packages)
+    return _render(
+        'inst=""; for p in @PKGS@; do rpm -q "$p" >/dev/null 2>&1 && inst="$inst $p"; done; '
+        'if [ -n "$inst" ]; then yum -y remove $inst >/dev/null && echo @MARK@; fi',
+        PKGS=pkgs,
+        MARK=CHANGED_MARKER,
+    )
+
+
 def raw_service_cmd(name, start=True):
     """Ensure ``name`` is enabled on boot and, with ``start``, running (systemd or SysV); marker if anything changed.
 
@@ -320,6 +334,27 @@ def raw_service_cmd(name, start=True):
         + (sysv_start if start else "")
         + 'chkconfig --list @N@ 2>/dev/null | grep -q "3:on" || { chkconfig @N@ on && c=1 || rc=1; }; '
         'fi; [ "$c" = 0 ] || echo @MARK@; [ "$rc" = 0 ]',
+        N=shlex.quote(name),
+        MARK=CHANGED_MARKER,
+    )
+
+
+def raw_service_disabled_cmd(name):
+    """Ensure ``name`` is stopped and disabled (systemd or SysV); marker if anything changed."""
+    systemd = (
+        "systemctl is-active @N@ >/dev/null 2>&1 && { systemctl stop @N@ && c=1 || rc=1; }; "
+        "systemctl is-enabled @N@ >/dev/null 2>&1 && { systemctl disable @N@ >/dev/null 2>&1 && c=1 || rc=1; }; "
+    )
+    sysv = (
+        "service @N@ status >/dev/null 2>&1 && { service @N@ stop >/dev/null && c=1 || rc=1; }; "
+        'chkconfig --list @N@ 2>/dev/null | grep -q "3:on" && { chkconfig @N@ off && c=1 || rc=1; }; '
+    )
+    return _render(
+        "c=0; rc=0; if command -v systemctl >/dev/null 2>&1; then "
+        + systemd
+        + "else "
+        + sysv
+        + 'fi; [ "$c" = 0 ] || echo @MARK@; [ "$rc" = 0 ]',
         N=shlex.quote(name),
         MARK=CHANGED_MARKER,
     )
@@ -674,10 +709,13 @@ def raw_limits_directives(limits):
     ]
 
 
-def raw_sudoers_line(name):
+def raw_sudoers_line(name, nopasswd=True):
     if not re.match(r"^[A-Za-z0-9._-]+$", name or ""):
         raise ValueError(f"unsafe account name for sudoers: {name!r}")
-    return f"{name} ALL=(ALL) NOPASSWD:ALL\n"
+    if isinstance(nopasswd, str):
+        nopasswd = nopasswd.strip().lower() in ("true", "1", "yes", "on", "y")
+    mode = "NOPASSWD:ALL" if nopasswd else "ALL"
+    return f"{name} ALL=(ALL) {mode}\n"
 
 
 _RELEASE_RE = re.compile(
@@ -741,7 +779,9 @@ FILTERS = {
         raw_user_cmd,
         raw_authorized_key_cmd,
         raw_yum_cmd,
+        raw_yum_remove_cmd,
         raw_service_cmd,
+        raw_service_disabled_cmd,
         raw_timezone_cmd,
         raw_selinux_cmd,
         raw_iptables_cmd,

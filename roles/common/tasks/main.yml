@@ -1,4 +1,7 @@
 ---
+- name: Run the installation baseline preflight checks
+  ansible.builtin.import_tasks: preflight.yml
+
 - name: "[COMMON-021] Ensure tzdata is installed before the timezone (Debian)"
   ansible.builtin.apt:
     name: tzdata
@@ -11,10 +14,162 @@
   community.general.timezone:
     name: "{{ baseline_common_timezone }}"
 
+- name: "[COMMON-066] Apply repository GPG and signature verification policy"
+  block:
+    - name: Enforce GPG checks in the DNF configuration (RedHat)
+      community.general.ini_file:
+        path: /etc/dnf/dnf.conf
+        section: main
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        mode: "0644"
+      loop:
+        - { option: gpgcheck, value: "1" }
+        - { option: repo_gpgcheck, value: "{{ '1' if baseline_common_repo_gpgcheck | bool else '0' }}" }
+      loop_control:
+        label: "{{ item.option }}"
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Find YUM repository files (RedHat)
+      ansible.builtin.find:
+        paths: /etc/yum.repos.d
+        patterns: "*.repo"
+      register: _baseline_common_repo_files
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Enable gpgcheck on existing YUM repositories (RedHat)
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: '(?m)^(\s*gpgcheck\s*=\s*)0\s*$'
+        replace: '\g<1>1'
+      loop: "{{ _baseline_common_repo_files.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Enforce signature checks in the APT configuration (Debian)
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/99-baseline-signature
+        content: |
+          APT::Get::AllowUnauthenticated "false";
+          Acquire::AllowInsecureRepositories "false";
+        owner: root
+        group: root
+        mode: "0644"
+      when: ansible_facts['os_family'] == "Debian"
+
 - name: "[COMMON-003] Install common packages"
   ansible.builtin.package:
     name: "{{ baseline_common_packages }}"
-    state: present
+    state: "{{ baseline_common_package_state }}"
+
+- name: "[COMMON-067] Remove legacy packages"
+  ansible.builtin.package:
+    name: "{{ baseline_common_removed_packages }}"
+    state: absent
+  when: baseline_common_removed_packages | length > 0
+
+- name: "[COMMON-068] Disable unnecessary services"
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ baseline_common_disabled_services }}"
+  loop_control:
+    label: "{{ item }}"
+  when: baseline_common_disabled_services | length > 0
+
+- name: "[COMMON-069] Restrict cron and at access to root"
+  block:
+    - name: Allow only root to use cron
+      ansible.builtin.copy:
+        content: "root\n"
+        dest: /etc/cron.allow
+        owner: root
+        group: root
+        mode: "0640"
+    - name: Allow only root to use at
+      ansible.builtin.copy:
+        content: "root\n"
+        dest: /etc/at.allow
+        owner: root
+        group: root
+        mode: "0640"
+    - name: Remove cron and at deny lists
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/cron.deny
+        - /etc/at.deny
+
+- name: "[COMMON-070] Configure automatic security updates (RedHat)"
+  when: baseline_common_security_updates_enabled | bool
+  block:
+    - name: Install dnf-automatic (RedHat)
+      ansible.builtin.package:
+        name: dnf-automatic
+        state: present
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Configure dnf-automatic (RedHat)
+      community.general.ini_file:
+        path: /etc/dnf/automatic.conf
+        section: commands
+        option: "{{ item.option }}"
+        value: "{{ item.value }}"
+        mode: "0644"
+      loop:
+        - { option: upgrade_type, value: security }
+        - { option: download_updates, value: "yes" }
+        - { option: apply_updates, value: "yes" }
+        - { option: reboot, value: "{{ 'when-needed' if baseline_common_automatic_reboot | bool else 'never' }}" }
+      loop_control:
+        label: "{{ item.option }}"
+      when: ansible_facts['os_family'] == "RedHat"
+
+    - name: Enable the dnf-automatic timer (RedHat)
+      ansible.builtin.service:
+        name: dnf-automatic.timer
+        state: "{{ 'started' if baseline_common_live | bool else omit }}"
+        enabled: true
+      when: ansible_facts['os_family'] == "RedHat"
+
+- name: "[COMMON-071] Configure automatic security updates (Debian)"
+  when:
+    - baseline_common_security_updates_enabled | bool
+    - ansible_facts['os_family'] == "Debian"
+  block:
+    - name: Install unattended-upgrades (Debian)
+      ansible.builtin.package:
+        name: unattended-upgrades
+        state: present
+
+    - name: Enable periodic updates and unattended upgrades (Debian)
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/20auto-upgrades
+        content: |
+          APT::Periodic::Update-Package-Lists "1";
+          APT::Periodic::Unattended-Upgrade "1";
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Configure automatic reboot policy (Debian)
+      ansible.builtin.copy:
+        dest: /etc/apt/apt.conf.d/51baseline-unattended-upgrades
+        content: |
+          Unattended-Upgrade::Automatic-Reboot "{{ 'true' if baseline_common_automatic_reboot | bool else 'false' }}";
+          Unattended-Upgrade::Automatic-Reboot-Time "{{ baseline_common_automatic_reboot_time }}";
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Enable unattended-upgrades (Debian)
+      ansible.builtin.service:
+        name: unattended-upgrades
+        state: "{{ 'started' if baseline_common_live | bool else omit }}"
+        enabled: true
 
 - name: "[COMMON-008] Configure chrony time servers"
   ansible.builtin.template:
@@ -38,12 +193,59 @@
     state: present
     reload: "{{ baseline_common_live | bool }}"
     sysctl_set: "{{ baseline_common_live | bool }}"
-  loop: >-
-    {{ (baseline_common_sysctl_settings
-    | combine(baseline_common_sysctl_ipv6_settings if baseline_common_disable_ipv6 | bool else {},
-    baseline_common_sysctl_extra_settings)) | dict2items }}
+  loop: "{{ _baseline_common_sysctl_merged | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+
+- name: "[COMMON-078] Verify live sysctl values match the declared settings"
+  when:
+    - baseline_common_live | bool
+    - not ansible_check_mode
+  block:
+    - name: Read the live sysctl values
+      ansible.builtin.command:
+        argv:
+          - /bin/sh
+          - -c
+          - "{{ _baseline_common_sysctl_merged | ppzxc.baseline.sysctl_probe_cmd }}"
+      register: _baseline_common_sysctl_live_values
+      changed_when: false
+      failed_when: false
+    - name: Assert the live sysctl values match the declared settings
+      ansible.builtin.assert:
+        that: >-
+          {{ (_baseline_common_sysctl_live_values.stdout | default('')
+          | ppzxc.baseline.sysctl_verify_findings(_baseline_common_sysctl_merged)) | length == 0 }}
+        fail_msg: >-
+          {{ _baseline_common_sysctl_live_values.stdout | default('')
+          | ppzxc.baseline.sysctl_verify_findings(_baseline_common_sysctl_merged)
+          | map(attribute='message') | join('; ') }}
+        quiet: true
+
+- name: "[COMMON-076] Apply the kernel module blacklist"
+  ansible.builtin.template:
+    src: modprobe-blacklist.conf.j2
+    dest: /etc/modprobe.d/99-baseline-blacklist.conf
+    owner: root
+    group: root
+    mode: "0644"
+  when: baseline_common_kernel_modules_blacklist | length > 0
+
+- name: "[COMMON-077] Restrict core dumps"
+  block:
+    - name: Set the hard core limit to zero
+      community.general.pam_limits:
+        domain: "*"
+        limit_type: hard
+        limit_item: core
+        value: 0
+        dest: /etc/security/limits.d/99-core.conf
+      when: baseline_common_disable_core_dumps | bool
+    - name: Remove the managed core dump limit when disabled
+      ansible.builtin.file:
+        path: /etc/security/limits.d/99-core.conf
+        state: absent
+      when: not (baseline_common_disable_core_dumps | bool)
 
 - name: "[COMMON-012] Ensure account primary groups exist"
   ansible.builtin.group:
@@ -77,9 +279,72 @@
   loop_control:
     label: "{{ item.name }}"
 
+- name: "[COMMON-080] Lock the root account password"
+  ansible.builtin.user:
+    name: root
+    password_lock: true
+  when: baseline_common_lock_root_account | bool
+
+- name: "[COMMON-081] Lock system account passwords"
+  when: baseline_common_lock_system_accounts | bool
+  block:
+    - name: Read the passwd database for system accounts
+      ansible.builtin.getent:
+        database: passwd
+      register: _baseline_common_lock_passwd
+      check_mode: false
+    - name: Read the shadow database for system accounts
+      ansible.builtin.getent:
+        database: shadow
+      register: _baseline_common_lock_shadow
+      check_mode: false
+    - name: Lock system accounts that still have a password hash
+      vars:
+        _system_accounts: >-
+          {{ _baseline_common_lock_passwd.ansible_facts.getent_passwd | default({})
+          | ppzxc.baseline.system_accounts_to_lock(
+              _baseline_common_lock_shadow.ansible_facts.getent_shadow | default({})) }}
+        _system_accounts_list: "{{ _system_accounts }}"
+      ansible.builtin.user:
+        name: "{{ item }}"
+        password_lock: true
+      loop: "{{ _system_accounts_list }}"
+      loop_control:
+        label: "{{ item }}"
+
+- name: "[COMMON-082] Validate local account security"
+  block:
+    - name: Read the passwd database
+      ansible.builtin.getent:
+        database: passwd
+      register: _baseline_common_passwd
+      check_mode: false
+    - name: Read the shadow database
+      ansible.builtin.getent:
+        database: shadow
+      register: _baseline_common_shadow
+      check_mode: false
+    - name: Assert local accounts have no empty passwords, duplicate UID 0 or abnormal shells
+      vars:
+        _passwd: "{{ _baseline_common_passwd.ansible_facts.getent_passwd | default({}) }}"
+        _shadow: "{{ _baseline_common_shadow.ansible_facts.getent_shadow | default({}) }}"
+        _findings: >-
+          {{ _passwd | ppzxc.baseline.account_security_findings(_shadow,
+          baseline_common_lock_root_account, baseline_common_lock_system_accounts) }}
+      ansible.builtin.assert:
+        that: _findings | length == 0
+        fail_msg: "{{ _findings | map(attribute='message') | join('; ') }}"
+        quiet: true
+      when: not (ansible_check_mode | default(false))
+
 - name: "[COMMON-014] Configure passwordless sudo for admin accounts"
+  vars:
+    _nopasswd_accounts: "{{ baseline_security_sudo_nopasswd_accounts | default([]) }}"
   ansible.builtin.copy:
-    content: "{{ item.name }} ALL=(ALL) NOPASSWD:ALL\n"
+    content: "{{ item.name }} ALL=(ALL) {{
+      'NOPASSWD:ALL'
+      if ((not (baseline_security_sudo_require_password | default(true) | bool)) or (item.name in _nopasswd_accounts))
+      else 'ALL' }}\n"
     dest: "/etc/sudoers.d/90-{{ item.name }}"
     owner: root
     group: root
@@ -125,7 +390,7 @@
     - item.1 | trim | length > 0
 
 - name: "[COMMON-023] Remove the sudo drop-in of removed accounts"
-  # COMMON-014는 present 관리 계정만 쓴다. 지운 계정의 drop-in이 남으면 같은 이름을 다시 만들 때 NOPASSWD를 물려받는다.
+  # COMMON-014는 present 관리 계정만 쓴다. 지운 계정의 drop-in이 남으면 같은 이름을 다시 만들 때 권한을 물려받는다.
   ansible.builtin.file:
     path: "/etc/sudoers.d/90-{{ item.name }}"
     state: absent
@@ -133,6 +398,177 @@
   loop_control:
     label: "{{ item.name }}"
   when: item.state | default('present') == 'absent'
+
+- name: "[COMMON-083] Configure login.defs password and umask policy"
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^\s*{{ item.key }}\s'
+    line: "{{ item.key }}\t{{ item.value }}"
+    state: present
+    backup: true
+  loop: "{{ _baseline_common_login_defs }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: "[COMMON-087] Configure PAM security settings"
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+    validate: "awk -F= 'NF && $1 !~ /^#/ && NF != 2 { exit 1 }' %s"
+  loop:
+    - { src: pwquality.conf.j2, dest: /etc/security/pwquality.conf }
+    - { src: pwhistory.conf.j2, dest: /etc/security/pwhistory.conf }
+    - { src: faillock.conf.j2, dest: /etc/security/faillock.conf }
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: "[COMMON-084] Configure PAM password quality and history (Debian)"
+  when: ansible_facts['os_family'] == "Debian"
+  block:
+    - name: Ensure pam_pwquality is in the password stack (Debian)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-password
+        regexp: '^\s*password\s+requisite\s+pam_pwquality\.so\b'
+        line: "password requisite pam_pwquality.so retry=3"
+        insertbefore: '^\s*password\s+.*pam_unix\.so\b'
+        validate: "{{ _baseline_common_pam_validate }}"
+        backup: true
+    - name: Ensure pam_pwhistory is in the password stack (Debian)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-password
+        regexp: '^\s*password\s+requisite\s+pam_pwhistory\.so\b'
+        line: "password requisite pam_pwhistory.so remember={{ baseline_common_pam_password_remember }} use_authtok"
+        insertbefore: '^\s*password\s+.*pam_unix\.so\b'
+        validate: "{{ _baseline_common_pam_validate }}"
+        backup: true
+
+- name: "[COMMON-085] Configure PAM faillock (Debian)"
+  when: ansible_facts['os_family'] == "Debian"
+  block:
+    - name: Ensure the faillock preauth step (Debian)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-auth
+        regexp: '^\s*auth\s+required\s+pam_faillock\.so\s+preauth\b'
+        line: "auth required pam_faillock.so preauth"
+        insertbefore: '^\s*auth\s+.*pam_unix\.so\b'
+        validate: "{{ _baseline_common_pam_validate }}"
+        backup: true
+    - name: Ensure the faillock failure step (Debian)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-auth
+        regexp: '^\s*auth\s+\[default=die\]\s+pam_faillock\.so\s+authfail\b'
+        line: "auth [default=die] pam_faillock.so authfail"
+        insertafter: '^\s*auth\s+.*pam_unix\.so\b'
+        validate: "{{ _baseline_common_pam_validate }}"
+        backup: true
+    - name: Ensure the faillock account step (Debian)
+      ansible.builtin.lineinfile:
+        path: /etc/pam.d/common-account
+        regexp: '^\s*account\s+required\s+pam_faillock\.so\b'
+        line: "account required pam_faillock.so"
+        validate: "{{ _baseline_common_pam_validate }}"
+        backup: true
+
+- name: "[COMMON-086] Enable PAM features with authselect (RedHat)"
+  when: ansible_facts['os_family'] == "RedHat"
+  block:
+    - name: Read the authselect configuration (RedHat)
+      ansible.builtin.command:
+        argv:
+          - authselect
+          - current
+      register: _baseline_common_authselect_state
+      changed_when: false
+      failed_when: false
+      check_mode: false
+    - name: Read the authselect profile and enabled features (RedHat)
+      vars:
+        _profile: >-
+          {{ (_baseline_common_authselect_state.stdout | default('')
+          | regex_findall('(?m)^Profile ID:\s*(\S+)') + [''])[0] }}
+        _enabled: >-
+          {{ _baseline_common_authselect_state.stdout | default('')
+          | regex_findall('(?m)^-\s+(\S+)\s*$') }}
+      ansible.builtin.debug:
+        msg: "profile={{ _profile }} enabled={{ _enabled }}"
+      when:
+        - _baseline_common_authselect_state.rc | default(1) == 0
+        - _profile | length > 0
+    - name: List available authselect features (RedHat)
+      vars:
+        _profile: >-
+          {{ (_baseline_common_authselect_state.stdout | default('')
+          | regex_findall('(?m)^Profile ID:\s*(\S+)') + [''])[0] }}
+      ansible.builtin.command:
+        argv:
+          - authselect
+          - list-features
+          - "{{ _profile }}"
+      register: _baseline_common_authselect_features
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when:
+        - _baseline_common_authselect_state.rc | default(1) == 0
+        - _profile | length > 0
+    - name: Enable password quality, history and faillock authselect features (RedHat)
+      vars:
+        _profile: >-
+          {{ (_baseline_common_authselect_state.stdout | default('')
+          | regex_findall('(?m)^Profile ID:\s*(\S+)') + [''])[0] }}
+        _enabled: "{{ _baseline_common_authselect_state.stdout | default('') | regex_findall('(?m)^-\\s+(\\S+)\\s*$') }}"
+        _available: "{{ _baseline_common_authselect_features.stdout_lines | default([]) | map('trim') | select | list }}"
+      ansible.builtin.command:
+        argv:
+          - authselect
+          - enable-feature
+          - "{{ item }}"
+      loop: "{{ ['with-pwquality', 'with-pwhistory', 'with-faillock'] | intersect(_available) | difference(_enabled) }}"
+      loop_control:
+        label: "{{ item }}"
+      changed_when: true
+      when:
+        - _baseline_common_authselect_state.rc | default(1) == 0
+        - _baseline_common_authselect_features.rc | default(1) == 0
+        - _profile | length > 0
+        - not (ansible_check_mode | default(false))
+
+- name: "[COMMON-088] Apply the system umask"
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible - baseline common
+      umask {{ baseline_common_umask }}
+    dest: /etc/profile.d/99-umask.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: "[COMMON-089] Set managed home directory permissions"
+  ansible.builtin.file:
+    path: "{{ item.home }}"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "{{ baseline_common_home_mode }}"
+  loop: "{{ _baseline_common_passwd.ansible_facts.getent_passwd | default({}) | ppzxc.baseline.managed_account_homes(_baseline_common_accounts) }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: "[COMMON-090] Deploy the login banner"
+  ansible.builtin.copy:
+    content: "{{ baseline_common_banner_text }}\n"
+    dest: "{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - /etc/issue
+    - /etc/issue.net
+  when: baseline_common_banner_enabled | bool
 
 - name: "[COMMON-016] Configure system limits (nofile, nproc)"
   community.general.pam_limits:

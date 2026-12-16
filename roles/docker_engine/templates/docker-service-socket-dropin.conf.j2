@@ -1,0 +1,4 @@
+# Managed by baseline docker_engine. Keep /run/docker.sock at {{ baseline_docker_engine_socket_mode }} root:{{ baseline_docker_engine_socket_group }}.
+[Service]
+ExecStartPost=/bin/chmod {{ baseline_docker_engine_socket_mode }} /run/docker.sock
+ExecStartPost=/bin/chgrp {{ baseline_docker_engine_socket_group }} /run/docker.sock

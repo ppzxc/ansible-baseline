@@ -92,3 +92,77 @@
 | [SEC-098] | Warn that the sshd source restriction is not applied on the raw path | molecule:raw |
 | [SEC-100] | Check which audit evidence watch paths exist | molecule:audit |
 | [SEC-101] | Keep only existing evidence watch paths | molecule:audit |
+| [SEC-110] | Validate the host exception registry | unit |
+| [SEC-111] | Locate the OpenSCAP compliance audit tool and datastream (read-only) | unit |
+| [SEC-112] | Fail when no supported compliance audit tool is available | unit |
+| [SEC-113] | Run the read-only OpenSCAP compliance audit | unit |
+| [SEC-114] | Build the compliance evidence summary | unit |
+| [SEC-115] | Write the compliance evidence on the controller | unit |
+| [SEC-116] | Show the compliance summary and expired exceptions | unit |
+| [SEC-120] | Check for SUID and SGID files (read-only) | unit |
+| [SEC-121] | Check for world-writable files (read-only) | unit |
+| [SEC-122] | Inventory file capabilities (read-only) | unit |
+| [SEC-123] | Verify package integrity with rpm -Va or debsums (read-only) | unit |
+| [SEC-124] | Report integrity inventory findings | unit |
+| [SEC-125] | Install AIDE | unit |
+| [SEC-126] | Create the AIDE database directory | unit |
+| [SEC-127] | Initialize the AIDE baseline database after all baseline changes | unit |
+| [SEC-128] | Deploy the AIDE periodic check schedule | unit |
+| [SEC-129] | Show the integrity and AIDE summary | unit |
+| [SEC-130] | Warn that integrity checks and AIDE are not applied on the raw path | unit |
+| [SEC-140] | Validate the sudo policy options | unit |
+| [SEC-141] | Find sudoers drop-in files | unit |
+| [SEC-142] | Enforce the sudoers file permissions | unit |
+| [SEC-143] | Enforce sudoers drop-in permissions | unit |
+| [SEC-144] | Check for /etc/pam.d/su (read-only) | unit |
+| [SEC-145] | Restrict su to the allowed group with pam_wheel | unit |
+| [SEC-146] | Warn that su restriction could not be applied because /etc/pam.d/su is missing | unit |
+| [SEC-150] | Find conflicting sshd_config.d drop-in files | unit |
+| [SEC-151] | Enforce the sshd_config permissions | unit |
+| [SEC-152] | Find SSH host keys | unit |
+| [SEC-153] | Enforce SSH host private key permissions | unit |
+| [SEC-154] | Enforce SSH host public key permissions | unit |
+| [SEC-155] | Read the effective sshd configuration (read-only) | unit |
+| [SEC-156] | Verify the effective sshd configuration matches the expected policy | unit |
+| [SEC-157] | Read the current system crypto policy (read-only) | unit |
+| [SEC-158] | Set the system crypto policy for SSH | unit |
+| [SEC-160] | Validate the firewall policy options | unit |
+| [SEC-161] | Configure the UFW IPv6 policy (Debian) | unit |
+| [SEC-162] | Configure the UFW default outgoing policy (Debian) | unit |
+| [SEC-163] | Allow declared outgoing TCP ports via UFW (Debian) | unit |
+| [SEC-164] | Configure UFW logging (Debian) | unit |
+| [SEC-165] | Read the current UFW added rules (read-only) | unit |
+| [SEC-166] | Remove stale UFW allow rules (Debian) | unit |
+| [SEC-170] | Configure firewalld denied-packet logging | unit |
+| [SEC-171] | Apply firewalld denied-packet logging at runtime | unit |
+| [SEC-172] | Set the firewalld zone target | unit |
+| [SEC-173] | Read the firewalld permanent zone files (read-only) | unit |
+| [SEC-174] | Gather firewalld zone information (read-only) | unit |
+| [SEC-175] | Compute stale firewalld rules | unit |
+| [SEC-176] | Remove stale firewalld rules | unit |
+| [SEC-180] | Validate the MAC policy options | unit |
+| [SEC-181] | Check whether the AppArmor kernel interface is available (read-only) | unit |
+| [SEC-182] | Warn that AppArmor is unavailable on this kernel | unit |
+| [SEC-183] | Ensure the AppArmor package is present | unit |
+| [SEC-184] | Ensure the AppArmor service is enabled and running | unit |
+| [SEC-185] | Apply the AppArmor profile mode | unit |
+| [SEC-186] | Disable the AppArmor service when the mode is disabled | unit |
+| [SEC-187] | Verify the AppArmor profiles match the selected mode | unit |
+| [SEC-190] | Deploy the rsyslog remote TLS configuration | unit |
+| [SEC-191] | Remove the rsyslog remote configuration when disabled | unit |
+| [SEC-192] | Validate the rsyslog remote options | unit |
+| [SEC-193] | Validate the rsyslog configuration | unit |
+| [SEC-194] | Enforce audit and login log file permissions | unit |
+| [SEC-195] | Deploy the audit logrotate configuration | unit |
+| [SEC-196] | Validate the logrotate configuration | unit |
+| [SEC-197] | Verify the logrotate configuration exists and is readable | unit |
+| [SEC-198] | Remove the baseline logrotate configuration when disabled | unit |
+| [SEC-200] | Install the auditd package (required) | unit |
+| [SEC-201] | Check whether /etc/audit/auditd.conf exists (read-only) | unit |
+| [SEC-202] | Check whether the audit rules directory exists (read-only) | unit |
+| [SEC-203] | Verify required auditd paths exist | unit |
+| [SEC-204] | Configure auditd failure and log policy | unit |
+| [SEC-205] | Warn that auditd is required but not installed on the raw path (raw) | unit |
+| [SEC-206] | Warn that logging hardening options are not applied on the raw path (raw) | unit |
+| [SEC-207] | Warn that firewall pruning, policy shell tasks and IPv6 policy are not applied on the raw path (raw) | unit |
+| [SEC-208] | Install auditd when required (raw) | unit |

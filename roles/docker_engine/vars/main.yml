@@ -9,3 +9,15 @@ _baseline_docker_engine_supported: >-
 _baseline_docker_engine_rpm_url: >-
   https://download.docker.com/linux/{{ 'rhel' if ansible_facts['distribution'] == 'RedHat' else 'centos' }}
 _baseline_docker_engine_deb_url: https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}
+
+# 패키지 버전 고정 표기. apt는 =, dnf는 - 구분자를 쓴다.
+_baseline_docker_engine_package_version_trimmed: "{{ baseline_docker_engine_package_version | default('') | string | trim }}"
+_baseline_docker_engine_package_separator: "{{ '=' if ansible_facts['os_family'] == 'Debian' else '-' }}"
+_baseline_docker_engine_packages: >-
+  {{ ((['docker-ce' ~ _baseline_docker_engine_package_separator ~ _baseline_docker_engine_package_version_trimmed,
+       'docker-ce-cli' ~ _baseline_docker_engine_package_separator ~ _baseline_docker_engine_package_version_trimmed]
+      if (_baseline_docker_engine_package_version_trimmed | length > 0)
+      else ['docker-ce', 'docker-ce-cli'])
+     + ['containerd.io', 'docker-buildx-plugin', 'docker-compose-plugin', 'acl']) }}
+_baseline_docker_engine_packages_state: >-
+  {{ 'present' if (_baseline_docker_engine_package_version_trimmed | length > 0) else 'latest' }}

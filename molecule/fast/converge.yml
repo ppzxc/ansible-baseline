@@ -1,10 +1,43 @@
 ---
+- name: Resolve fake OpenBao options through the single setting gate
+  hosts: all
+  gather_facts: false
+  connection: local
+  become: false
+  tags: [always]
+  tasks:
+    - name: Resolve common, host and inventory values through the gate
+      ppzxc.baseline.baseline_config:
+        host: "{{ inventory_hostname }}"
+        use_fake: true
+        inventory:
+          baseline_common_timezone: Europe/London
+        fake_common:
+          baseline_common_timezone: UTC
+        fake_host:
+          baseline_common_timezone: Asia/Seoul
+      register: baseline_fast_gate
+
+    - name: Host option overrides common document and inventory
+      ansible.builtin.assert:
+        that:
+          - baseline_fast_gate.settings.baseline_common_timezone == 'Asia/Seoul'
+        quiet: true
+
+    - name: Apply resolved options as facts before the roles
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ baseline_fast_gate.settings | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
 - name: Converge the base OS, the security hardening and the access control
   hosts: all
   gather_facts: true
   become: true
   vars:
     baseline_common_removed_users: [stale-user]
+    baseline_security_sudo_nopasswd_accounts: [baseline-admin]
     baseline_common_accounts:
       - name: baseline-admin
         tier: admin
@@ -43,6 +76,12 @@
     baseline_security_firewall_dmz_ports: [9200/tcp]
     baseline_security_ssh_allowed_source_ips: [198.51.100.0/24]
     baseline_security_ssh_source_allowed: [198.51.100.0/24]
+    # 첫 플레이와 같은 감사 ssh_keys 대상 목록을 유지해 두 번째 적용도 changed=0이다.
+    baseline_common_accounts:
+      - name: baseline-admin
+        tier: admin
+        keys:
+          - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyOne baseline-one"
   tasks:
     - name: Apply only the security role
       ansible.builtin.include_role:

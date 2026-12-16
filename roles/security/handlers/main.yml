@@ -16,7 +16,8 @@
 
 - name: Reload firewalld
   ansible.builtin.command: firewall-cmd --reload
-  changed_when: false
+  register: _baseline_security_reload_firewalld
+  changed_when: _baseline_security_reload_firewalld.rc == 0
   when: baseline_security_live | bool
 
 - name: Restart fail2ban
@@ -24,7 +25,8 @@
     name: fail2ban
     state: restarted
     enabled: true
-  failed_when: false
+  register: _baseline_security_restart_fail2ban
+  failed_when: _baseline_security_restart_fail2ban is failed and (baseline_security_fail2ban_required | bool)
 
 # journald를 다시 켜면 rsyslog와 fail2ban의 journal 읽기가 끊길 수 있어 아래 네 핸들러가 순서대로 돈다.
 # Ansible은 핸들러를 정의한 순서로 실행하므로 순서를 바꾸지 않는다.
@@ -65,6 +67,15 @@
     executable: /bin/bash
   changed_when: false
   when: ansible_facts['service_mgr'] == "systemd"
+
+# rsyslog 원격 설정이 바뀌면 재시작한다. journald→rsyslog 핸들러 체인 뒤에 둔다.
+- name: Restart rsyslog
+  ansible.builtin.service:
+    name: rsyslog
+    state: restarted
+  register: _baseline_security_restart_rsyslog
+  failed_when: _baseline_security_restart_rsyslog is failed and (baseline_security_live | bool)
+  when: baseline_security_live | bool
 
 # 감사 규칙 적재. 서비스를 재시작하지 않는다: systemd의 auditd 유닛은 RefuseManualStop=yes라 서비스 모듈의 restart를 거부한다.
 # `augenrules --load`는 rules.d/*.rules를 합쳐 재시작 없이 적재하고, 실패(종료 코드)는 플레이를 실패시킨다.
@@ -110,7 +121,8 @@
   ansible.builtin.service:
     name: auditd
     state: reloaded
-  failed_when: false
+  register: _baseline_security_reload_auditd
+  failed_when: _baseline_security_reload_auditd is failed and (baseline_security_auditd_required | bool)
   when: baseline_security_live | bool
 
 # Raw Provisioning Path(CentOS 6/7). 모듈을 돌릴 수 없어 `service`(SysV와 CentOS 7 systemd 모두)로 다시 시작한다.

@@ -1,0 +1,137 @@
+---
+# S14 마무리 무결성 검사와 AIDE 기준선. 모든 베이스라인 설정 변경 뒤(access_security 다음)에 돈다.
+- name: "[SEC-120] Check for SUID and SGID files (read-only)"
+  ansible.builtin.command:
+    argv:
+      - find
+      - /
+      - -xdev
+      - -type
+      - f
+      - -perm
+      - /6000
+      - -print
+  register: baseline_security_integrity_suid
+  changed_when: false
+  check_mode: false
+  when: baseline_security_integrity_check_enabled | bool
+
+- name: "[SEC-121] Check for world-writable files (read-only)"
+  ansible.builtin.shell: >-
+    find / -xdev -type f -perm -0002
+    -not -path '/proc/*' -not -path '/sys/*' -not -path '/dev/*'
+    -not -path '/run/*' -not -path '/tmp/*' -not -path '/var/tmp/*'
+    -print
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_world_writable
+  changed_when: false
+  check_mode: false
+  when: baseline_security_integrity_check_enabled | bool
+
+- name: "[SEC-122] Inventory file capabilities (read-only)"
+  ansible.builtin.shell: |
+    if command -v getcap >/dev/null 2>&1; then
+      getcap -r / 2>/dev/null || true
+    else
+      printf '__GETCAP_MISSING__\n'
+    fi
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_capabilities
+  changed_when: false
+  check_mode: false
+  when: baseline_security_integrity_check_enabled | bool
+
+- name: "[SEC-123] Verify package integrity with rpm -Va or debsums (read-only)"
+  ansible.builtin.shell: |
+    set -u
+    if [ -x /usr/bin/rpm ] || [ -x /bin/rpm ]; then
+      rpm -Va 2>/dev/null || true
+    elif command -v debsums >/dev/null 2>&1; then
+      debsums -c 2>/dev/null || true
+    else
+      printf '__PACKAGE_VERIFY_UNAVAILABLE__\n'
+    fi
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_packages
+  changed_when: false
+  check_mode: false
+  when: baseline_security_integrity_check_enabled | bool
+
+- name: "[SEC-124] Report integrity inventory findings"
+  ansible.builtin.set_fact:
+    _baseline_security_integrity_report:
+      host: "{{ inventory_hostname }}"
+      suid_sgid: "{{ baseline_security_integrity_suid.stdout_lines | default([]) }}"
+      world_writable: "{{ baseline_security_integrity_world_writable.stdout_lines | default([]) }}"
+      capabilities: "{{ baseline_security_integrity_capabilities.stdout_lines | default([]) }}"
+      package_integrity: "{{ baseline_security_integrity_packages.stdout_lines | default([]) }}"
+      getcap_missing: >-
+        {{ '__GETCAP_MISSING__' in (baseline_security_integrity_capabilities.stdout_lines | default([])) }}
+      package_verify_unavailable: >-
+        {{ '__PACKAGE_VERIFY_UNAVAILABLE__' in (baseline_security_integrity_packages.stdout_lines | default([])) }}
+  when: baseline_security_integrity_check_enabled | bool
+
+- name: "[SEC-125] Install AIDE"
+  ansible.builtin.package:
+    name: aide
+    state: present
+  when:
+    - baseline_security_aide_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: "[SEC-126] Create the AIDE database directory"
+  ansible.builtin.file:
+    path: /var/lib/aide
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: baseline_security_aide_enabled | bool
+
+- name: "[SEC-127] Initialize the AIDE baseline database after all baseline changes"
+  ansible.builtin.shell: |
+    set -eu
+    aide --init
+    for new in /var/lib/aide/aide.db.new /var/lib/aide/aide.db.new.gz; do
+      if [ -f "$new" ]; then
+        mv "$new" /var/lib/aide/aide.db.gz
+        break
+      fi
+    done
+    test -f /var/lib/aide/aide.db.gz
+  args:
+    executable: /bin/sh
+    creates: /var/lib/aide/aide.db.gz
+  when:
+    - baseline_security_aide_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: "[SEC-128] Deploy the AIDE periodic check schedule"
+  ansible.builtin.copy:
+    dest: /etc/cron.d/baseline-aide
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Managed by Ansible - baseline AIDE integrity check
+      SHELL=/bin/sh
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      {{ '17 4 * * *' if baseline_security_aide_schedule == 'daily' else '17 4 * * 0' }} root
+      /usr/sbin/aide --check >/var/log/aide-check.log 2>&1 || logger -t baseline-aide "AIDE check reported differences or failed"
+  when: baseline_security_aide_enabled | bool
+
+- name: "[SEC-129] Show the integrity and AIDE summary"
+  ansible.builtin.debug:
+    msg: >-
+      무결성 인벤토리 {{ inventory_hostname }}:
+      SUID/SGID={{ _baseline_security_integrity_report.suid_sgid | length }},
+      world-writable={{ _baseline_security_integrity_report.world_writable | length }},
+      capabilities={{ _baseline_security_integrity_report.capabilities | length }},
+      package-integrity-lines={{ _baseline_security_integrity_report.package_integrity | length }},
+      getcap-missing={{ _baseline_security_integrity_report.getcap_missing }},
+      package-verify-unavailable={{ _baseline_security_integrity_report.package_verify_unavailable }},
+      aide={{ baseline_security_aide_enabled | bool }}
+  when: baseline_security_integrity_check_enabled | bool

@@ -1,8 +1,11 @@
 ---
 # 내부 파생 값. 외부에서 바꾸지 않는다.
 _baseline_security_ssh_port: "{{ baseline_security_ssh_port | string }}"
+_baseline_security_su_group: >-
+  {{ baseline_security_sudo_su_group if (baseline_security_sudo_su_group | length > 0)
+  else ('sudo' if ansible_facts.get('os_family') == 'Debian' else 'wheel') }}
 # sshd_config 지시어. 현대 경로(SEC-001)와 raw 경로(SEC-025)가 같은 목록을 쓴다.
-_baseline_security_ssh_directives:
+_baseline_security_ssh_base_directives:
   - { regexp: '^#?Port', line: "Port {{ baseline_security_ssh_port }}" }
   - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ baseline_security_ssh_permit_root_login }}" }
   - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ baseline_security_ssh_password_authentication }}" }
@@ -10,6 +13,43 @@ _baseline_security_ssh_directives:
   - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ baseline_security_ssh_max_auth_tries }}" }
   - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ baseline_security_ssh_client_alive_interval }}" }
   - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ baseline_security_ssh_client_alive_count_max }}" }
+  - { regexp: '^#?PermitEmptyPasswords', line: "PermitEmptyPasswords {{ baseline_security_ssh_permit_empty_passwords }}" }
+  - { regexp: '^#?KbdInteractiveAuthentication', line: "KbdInteractiveAuthentication {{ baseline_security_ssh_kbd_interactive_authentication }}" }
+  - { regexp: '^#?UsePAM', line: "UsePAM {{ baseline_security_ssh_use_pam }}" }
+  - { regexp: '^#?X11Forwarding', line: "X11Forwarding {{ baseline_security_ssh_x11_forwarding }}" }
+  - { regexp: '^#?AllowAgentForwarding', line: "AllowAgentForwarding {{ baseline_security_ssh_allow_agent_forwarding }}" }
+  - { regexp: '^#?AllowTcpForwarding', line: "AllowTcpForwarding {{ baseline_security_ssh_allow_tcp_forwarding }}" }
+  - { regexp: '^#?PermitTunnel', line: "PermitTunnel {{ baseline_security_ssh_permit_tunnel }}" }
+  - { regexp: '^#?GatewayPorts', line: "GatewayPorts {{ baseline_security_ssh_gateway_ports }}" }
+  - { regexp: '^#?PermitUserEnvironment', line: "PermitUserEnvironment {{ baseline_security_ssh_permit_user_environment }}" }
+  - { regexp: '^#?LoginGraceTime', line: "LoginGraceTime {{ baseline_security_ssh_login_grace_time }}" }
+  - { regexp: '^#?MaxStartups', line: "MaxStartups {{ baseline_security_ssh_max_startups }}" }
+  - { regexp: '^#?MaxSessions', line: "MaxSessions {{ baseline_security_ssh_max_sessions }}" }
+  - { regexp: '^#?LogLevel', line: "LogLevel {{ baseline_security_ssh_log_level }}" }
+  - regexp: '^#?Banner'
+    line: >-
+      Banner {{ baseline_security_ssh_banner
+      if ((baseline_common_banner_enabled | default(true)) and (baseline_security_banner_enabled | default(true)))
+      else 'none' }}
+  - { regexp: '^#?IgnoreRhosts', line: "IgnoreRhosts no" }
+  - { regexp: '^#?HostbasedAuthentication', line: "HostbasedAuthentication no" }
+  - regexp: '^#?\s*AllowGroups'
+    line: >-
+      {{ ('AllowGroups ' ~ (baseline_security_ssh_allow_groups | join(' ')))
+      if (baseline_security_ssh_allow_groups | length > 0)
+      else '# AllowGroups not restricted by baseline' }}
+_baseline_security_ssh_directives: >-
+  {{ _baseline_security_ssh_base_directives
+  + ([{'regexp': '^#?Ciphers', 'line': 'Ciphers ' ~ baseline_security_ssh_ciphers}]
+     if baseline_security_ssh_ciphers | length > 0 else [])
+  + ([{'regexp': '^#?MACs', 'line': 'MACs ' ~ baseline_security_ssh_macs}]
+     if baseline_security_ssh_macs | length > 0 else [])
+  + ([{'regexp': '^#?KexAlgorithms', 'line': 'KexAlgorithms ' ~ baseline_security_ssh_kex_algorithms}]
+     if baseline_security_ssh_kex_algorithms | length > 0 else [])
+  + ([{'regexp': '^#?HostKeyAlgorithms', 'line': 'HostKeyAlgorithms ' ~ baseline_security_ssh_host_key_algorithms}]
+     if baseline_security_ssh_host_key_algorithms | length > 0 else [])
+  + ([{'regexp': '^#?PubkeyAcceptedAlgorithms', 'line': 'PubkeyAcceptedAlgorithms ' ~ baseline_security_ssh_pubkey_accepted_algorithms}]
+     if baseline_security_ssh_pubkey_accepted_algorithms | length > 0 else []) }}
 # ssh_port를 출발지 제한으로 열 때는 일반 TCP 포트 목록에서 뺀다.
 _baseline_security_tcp_ports: >-
   {{ baseline_security_firewall_allowed_tcp_ports | map('string') | list
@@ -23,6 +63,38 @@ _baseline_security_ingress: >-
   {{ baseline_security_firewall_ingress_rules
   + ([{'port': baseline_security_ssh_port, 'proto': 'tcp', 'sources': baseline_security_ssh_allowed_source_ips}]
   if baseline_security_ssh_allowed_source_ips | length > 0 else []) }}
+_baseline_security_firewall_cfg:
+  interface_zone: "{{ baseline_security_firewall_interface_zone }}"
+  source_zone: "{{ baseline_security_firewall_source_zone }}"
+  ssh_port: "{{ baseline_security_ssh_port }}"
+  ssh_allowed_source_ips: "{{ baseline_security_ssh_allowed_source_ips }}"
+  allowed_tcp_ports: "{{ baseline_security_firewall_allowed_tcp_ports }}"
+  allowed_services: "{{ baseline_security_firewall_allowed_services }}"
+  ingress_rules: "{{ baseline_security_firewall_ingress_rules }}"
+  monitoring_subnets: "{{ baseline_security_firewall_monitoring_subnets }}"
+  dmz_ports: "{{ baseline_security_firewall_dmz_ports }}"
+  internal_subnets: "{{ baseline_security_firewall_internal_subnets }}"
+  internal_ports: "{{ baseline_security_firewall_internal_ports }}"
+
+# 표준 준수 감사: 프로파일 이름을 ComplianceAsCode 프로파일 ID와 데이터스트림 패턴으로 바꾼다.
+_baseline_security_compliance_profiles:
+  stig: xccdf_org.ssgproject.content_profile_stig
+  cis_server_l1: >-
+    {{ 'xccdf_org.ssgproject.content_profile_cis_level1_server'
+    if ansible_facts.get('distribution') == 'Ubuntu'
+    else 'xccdf_org.ssgproject.content_profile_cis' }}
+  cis_server_l2: >-
+    {{ 'xccdf_org.ssgproject.content_profile_cis_level2_server'
+    if ansible_facts.get('distribution') == 'Ubuntu'
+    else 'xccdf_org.ssgproject.content_profile_cis' }}
+_baseline_security_compliance_profile_id: >-
+  {{ _baseline_security_compliance_profiles.get(baseline_security_compliance_profile, 'xccdf_org.ssgproject.content_profile_cis') }}
+_baseline_security_compliance_datastream_globs:
+  - /usr/share/xml/scap/ssg/content/ssg-rhel*-ds.xml
+  - /usr/share/xml/scap/ssg/content/ssg-ubuntu*-ds.xml
+  - /usr/share/xml/scap/ssg/content/ssg-debian*-ds.xml
+_baseline_security_compliance_datastream: >-
+  {{ (baseline_security_compliance_tool_probe.stdout | default('') | regex_findall('(?m)^DATASTREAM=(.+)$') | first) | default('', true) }}
 
 # 적재된 감사 규칙을 읽는 조회 전용 스크립트. SEC-083과 적재 뒤 확인 핸들러가 같이 쓴다.
 # `augenrules --load`는 rules.d/*.rules를 모두 합쳐 적재하므로, 이 롤의 파일 밖 .rules 내용도 구분선 뒤에 함께 출력한다.

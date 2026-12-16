@@ -7,6 +7,8 @@
   become: true
   vars:
     baseline_common_removed_users: "{{ target_removed_users | default(lookup('ansible.builtin.env', 'TARGET_REMOVED_USERS'), true) | default([], true) }}"
+    _baseline_compliance_only: >-
+      {{ (baseline_compliance_only | default(lookup('ansible.builtin.env', 'BASELINE_COMPLIANCE_ONLY'), true) | default('false', true) | bool) }}
   tasks:
     - name: Show the host this run applies
       ansible.builtin.debug:
@@ -17,40 +19,77 @@
       ansible.builtin.import_tasks: common/detect_raw_path.yml
       tags: [always]
 
+    - name: Fail when the compliance audit is requested on a raw host
+      ansible.builtin.fail:
+        msg: >-
+          표준 준수 감사 모드는 raw provisioning path(CentOS 6/7)에서 실행할 수 없습니다.
+          python3가 있는 관리 호스트에서 실행하거나 지원 도구와 함께 별도 오프라인 감사를 사용하십시오.
+      when:
+        - baseline_raw_path | bool
+        - _baseline_compliance_only | bool
+
     - name: Apply the base OS
       ansible.builtin.import_role:
         name: common
-      when: not (baseline_raw_path | bool)
+      when:
+        - not (baseline_raw_path | bool)
+        - not (_baseline_compliance_only | bool)
       tags: [common, base]
 
     - name: Apply the base OS (raw path)
       ansible.builtin.import_role:
         name: common
         tasks_from: raw
-      when: baseline_raw_path | bool
+      when:
+        - baseline_raw_path | bool
+        - not (_baseline_compliance_only | bool)
       tags: [common, base]
 
     - name: Apply Docker Engine
       ansible.builtin.import_role:
         name: docker_engine
-      when: not (baseline_raw_path | bool)
+      when:
+        - not (baseline_raw_path | bool)
+        - not (_baseline_compliance_only | bool)
       tags: [docker, containers]
 
     - name: Apply the security hardening
       ansible.builtin.import_role:
         name: security
-      when: not (baseline_raw_path | bool)
+      when:
+        - not (baseline_raw_path | bool)
+        - not (_baseline_compliance_only | bool)
       tags: [security]
 
     - name: Apply the security hardening (raw path)
       ansible.builtin.import_role:
         name: security
         tasks_from: raw
-      when: baseline_raw_path | bool
+      when:
+        - baseline_raw_path | bool
+        - not (_baseline_compliance_only | bool)
       tags: [security]
 
     - name: Apply the access control
       ansible.builtin.import_role:
         name: access_security
-      when: not (baseline_raw_path | bool)
+      when:
+        - not (baseline_raw_path | bool)
+        - not (_baseline_compliance_only | bool)
       tags: [access, openbao, boundary, security, ssh-ca]
+
+    - name: Apply the S14 integrity inventory and AIDE baseline
+      ansible.builtin.import_role:
+        name: security
+        tasks_from: integrity.yml
+      when:
+        - not (baseline_raw_path | bool)
+        - not (_baseline_compliance_only | bool)
+      tags: [security, integrity]
+
+    - name: Validate exceptions and run the standard compliance audit
+      ansible.builtin.import_role:
+        name: security
+        tasks_from: compliance.yml
+      when: not (baseline_raw_path | bool)
+      tags: [security, compliance]

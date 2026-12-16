@@ -1,0 +1,146 @@
+role: docker_engine
+controls:
+  DOC-001:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-002:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-003:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-003-GPG:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-004:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-004-CACHE:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-005:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-006:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-007:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-008:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-009:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-010:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-011:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-012:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-013:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-014:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-015:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-016:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-017:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-018:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-019:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-020:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-021:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-022:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-023:
+    - CIS-Docker 2.2
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  DOC-024:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-025:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-026:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-027:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-028:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-029:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-030:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010
+  DOC-031:
+    - CIS-Docker 1.1
+    - NIST AU-2
+    - STIG RHEL-09-210010
+  DOC-032:
+    - CIS-Docker 1.1
+    - NIST AU-2
+    - STIG RHEL-09-210010
+  DOC-033:
+    - CIS-Docker 1.1
+    - NIST AU-2
+    - STIG RHEL-09-210010
+  DOC-034:
+    - CIS-Docker 1.1
+    - NIST AC-6
+    - STIG RHEL-09-210010

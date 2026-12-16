@@ -5,6 +5,25 @@
 # raw는 check 모드를 지원하지 않아 --check에서 모든 raw 태스크를 건너뛴다. 어떤 raw 태스크도 check_mode: false를 두지 않는다.
 # 현대 경로의 sshd 출발지 제한(SEC-070~074), journald 영구 저장(SEC-053/054), auditd 로테이션(SEC-081)은 raw 대응이 없다.
 
+- name: "[SEC-130] Warn that integrity checks and AIDE are not applied on the raw path"
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: baseline_security_integrity_check_enabled and baseline_security_aide_enabled
+      are not applied on the raw provisioning path (CentOS 6/7). Run them from a modern managed host or offline audit.
+  when:
+    - baseline_security_integrity_check_enabled | bool
+    - baseline_security_aide_enabled | bool
+
+- name: "[SEC-206] Warn that logging hardening options are not applied on the raw path (raw)"
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: journald retention options, rsyslog remote TLS, log file permission enforcement
+      and baseline logrotate are not applied on the raw provisioning path (CentOS 6/7).
+  when: >-
+    baseline_security_log_file_permissions_enforce | bool
+    or baseline_security_logrotate_enabled | bool
+    or baseline_security_rsyslog_remote_enabled | bool
+
 # 출발지 제한은 sshd -T 가드와 되돌리기가 있어야 안전한데 raw 경로에는 없다. 원본처럼 raw 호스트에는 적용하지 않고, 조용히 넘어가지 않게 알린다.
 - name: "[SEC-098] Warn that the sshd source restriction is not applied on the raw path"
   ansible.builtin.debug:
@@ -64,9 +83,7 @@
     # visudo -cf로 검증한 임시 파일만 옮기므로 잘못된 정책이 동작 중인 파일을 덮지 않는다.
     - name: "[SEC-027] Configure the sudo timestamp timeout and log file via write-temp/validate/move (raw)"
       vars:
-        _content: |
-          Defaults timestamp_timeout={{ baseline_security_sudo_timestamp_timeout }}
-          Defaults logfile="{{ baseline_security_sudo_log_file }}"
+        _content: "{{ lookup('ansible.builtin.template', 'sudoers-policy.j2') }}"
       ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/sudoers.d/99-security-policy', 'root', 'root', '0440', 'visudo -cf %s') }}"
       register: _baseline_security_raw_sudo_push
       changed_when: >-
@@ -74,10 +91,12 @@
       failed_when: _baseline_security_raw_sudo_push.rc | default(0) != 0
 
     - name: "[SEC-028] Install fail2ban if available (raw)"
-      ansible.builtin.raw: "{{ ['fail2ban'] | ppzxc.baseline.raw_yum_cmd(true) }}"
+      ansible.builtin.raw: "{{ ['fail2ban'] | ppzxc.baseline.raw_yum_cmd(not (baseline_security_fail2ban_required | bool)) }}"
       register: _baseline_security_raw_fail2ban_install
       changed_when: _baseline_security_raw_fail2ban_install.stdout | default('') | ppzxc.baseline.raw_changed
-      failed_when: false
+      failed_when: >-
+        (_baseline_security_raw_fail2ban_install.rc | default(0) != 0)
+        and (baseline_security_fail2ban_required | bool)
 
     - name: "[SEC-029] Check whether fail2ban is installed (raw)"
       ansible.builtin.raw: rpm -q fail2ban >/dev/null 2>&1; echo "__RAW_RC__ $?"
@@ -115,11 +134,28 @@
 - name: Auditd (raw path)
   tags: [audit]
   block:
+    - name: "[SEC-208] Install auditd when required (raw)"
+      ansible.builtin.raw: "{{ ['audit'] | ppzxc.baseline.raw_yum_cmd }}"
+      register: _baseline_security_raw_audit_install
+      changed_when: _baseline_security_raw_audit_install.stdout | default('') | ppzxc.baseline.raw_changed
+      failed_when: _baseline_security_raw_audit_install.rc | default(0) != 0
+      when: baseline_security_auditd_required | bool
+
     - name: "[SEC-033] Check whether auditd is installed (raw)"
       ansible.builtin.raw: rpm -q audit >/dev/null 2>&1; echo "__RAW_RC__ $?"
       register: _baseline_security_raw_audit_installed
       changed_when: false
       failed_when: false
+
+    - name: "[SEC-205] Warn that auditd is required but not installed on the raw path (raw)"
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: baseline_security_auditd_required is true but the audit package is missing
+          on the raw provisioning path (CentOS 6/7). Install audit manually or disable the requirement as a
+          documented raw-path exception.
+      when:
+        - baseline_security_auditd_required | bool
+        - "'__RAW_RC__ 0' not in (_baseline_security_raw_audit_installed.stdout | default(''))"
 
     - name: Auditd rules (raw path, installed)
       when: "'__RAW_RC__ 0' in (_baseline_security_raw_audit_installed.stdout | default(''))"
@@ -324,6 +360,13 @@
           failed_when: _baseline_security_raw_firewalld_runtime.stdout | default('') | ppzxc.baseline.raw_firewalld_failed
           when: baseline_security_live | bool
           notify: Reload firewalld (raw)
+
+    - name: "[SEC-207] Warn that firewall pruning, policy shell tasks and IPv6 policy are not applied on the raw path (raw)"
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: baseline_security_firewall_prune_stale, firewalld zone target/logging and
+          UFW/IPv6 policy tasks are not applied on the raw provisioning path (CentOS 6/7). Raw iptables is IPv4 only.
+      when: baseline_security_firewall_prune_stale | bool
 
 # 5. SELinux. CentOS 7만. 설정 파일의 SELINUX/SELINUXTYPE을 맞추고 실행 중 모드를 맞춘다. CentOS 6은 건드리지 않는다.
 - name: SELinux (CentOS 7, raw)

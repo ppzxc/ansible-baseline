@@ -29,6 +29,7 @@ DEFAULTS = {
 def _render(template: str, **ctx: object) -> str:
     env = Environment(loader=FileSystemLoader(str(TEMPLATES)), keep_trailing_newline=True, trim_blocks=True)
     env.filters["ppzxc.baseline.node_role_from_groups"] = node_role_from_groups
+    env.filters["bool"] = lambda value: value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
     return env.get_template(template).render(**{**DEFAULTS, **ctx})
 
 

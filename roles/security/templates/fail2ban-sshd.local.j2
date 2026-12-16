@@ -1,8 +1,8 @@
 [sshd]
 enabled = true
 port = {{ baseline_security_ssh_port }}
-logpath = %(sshd_log)s
-backend = %(sshd_backend)s
+logpath = {{ baseline_security_fail2ban_logpath if baseline_security_fail2ban_logpath | default('') | length > 0 else '%(sshd_log)s' }}
+backend = {{ baseline_security_fail2ban_backend if baseline_security_fail2ban_backend | default('') | length > 0 else '%(sshd_backend)s' }}
 maxretry = {{ baseline_security_fail2ban_maxretry }}
 findtime = {{ baseline_security_fail2ban_findtime }}
 bantime = {{ baseline_security_fail2ban_bantime }}

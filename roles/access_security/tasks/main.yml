@@ -1,4 +1,20 @@
 ---
+- name: "[ACC-010] Validate the automation host key verification policy"
+  ansible.builtin.assert:
+    that:
+      - baseline_access_security_host_key_verification in ['known_hosts', 'ssh_ca', 'bootstrap_unverified']
+      - >-
+        baseline_access_security_host_key_verification != 'ssh_ca'
+        or '@cert-authority' in (baseline_access_security_known_hosts | default(''))
+      - >-
+        baseline_access_security_host_key_verification != 'bootstrap_unverified'
+        or (baseline_access_security_bootstrap_allow_unverified_host_key | bool)
+    fail_msg: >-
+      호스트 키 검증 정책이 올바르지 않습니다. known_hosts 또는 @cert-authority가 있는 ssh_ca를 쓰거나,
+      부트스트랩 미검증은 baseline_access_security_bootstrap_allow_unverified_host_key=true로 명시하십시오.
+    quiet: true
+  when: baseline_access_security_enabled | bool
+
 - name: "[ACC-001] Skip access security if disabled"
   ansible.builtin.debug:
     msg: "Access security is disabled (baseline_access_security_enabled=false). Skipping setup."

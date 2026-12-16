@@ -1185,10 +1185,12 @@ def test_apply_play_detects_first_and_imports_each_role_per_path():
     raw = {r["name"] for r, w in roles if r.get("tasks_from") == "raw"}
     assert raw == {"common", "security"}
     for r, when in roles:
-        assert when == (
-            "baseline_raw_path | bool" if r.get("tasks_from") == "raw" else "not (baseline_raw_path | bool)"
-        ), r
-    assert [r["name"] for r, _ in roles] == [
+        conditions = when if isinstance(when, list) else [when]
+        if r.get("tasks_from") == "raw":
+            assert "baseline_raw_path | bool" in conditions, r
+        else:
+            assert "not (baseline_raw_path | bool)" in conditions, r
+    assert [r["name"] for r, _ in roles][:6] == [
         "common",
         "common",
         "docker_engine",
@@ -1196,6 +1198,7 @@ def test_apply_play_detects_first_and_imports_each_role_per_path():
         "security",
         "access_security",
     ]
+    assert {r.get("tasks_from") for r, _ in roles if r["name"] == "security"} >= {"raw", "integrity.yml", "compliance.yml"}
 
 
 def test_docker_engine_is_off_on_the_raw_path_even_standalone():

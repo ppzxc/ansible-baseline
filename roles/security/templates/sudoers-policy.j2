@@ -1,0 +1,16 @@
+# Managed by Ansible - baseline sudo hardening policy.
+# baseline_security_sudo_require_password={{ baseline_security_sudo_require_password }}
+{% if baseline_security_sudo_use_pty %}
+Defaults use_pty
+{% endif %}
+Defaults passwd_tries={{ baseline_security_sudo_passwd_tries }}
+Defaults env_reset
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults timestamp_timeout={{ baseline_security_sudo_timestamp_timeout }}
+Defaults logfile="{{ baseline_security_sudo_log_file }}"
+{% if baseline_security_sudo_log_input %}
+Defaults log_input
+{% endif %}
+{% if baseline_security_sudo_log_output %}
+Defaults log_output
+{% endif %}

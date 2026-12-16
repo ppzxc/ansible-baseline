@@ -10,11 +10,34 @@ baseline_security_firewall_managed: "{{ 'firewall_unmanaged' not in group_names 
 # SSH 하드닝
 baseline_security_ssh_port: "{{ ansible_port | default(22) }}"
 baseline_security_ssh_permit_root_login: "no"
-baseline_security_ssh_password_authentication: "yes"
+baseline_security_ssh_password_authentication: "no"
 baseline_security_ssh_pubkey_authentication: "yes"
 baseline_security_ssh_max_auth_tries: 3
 baseline_security_ssh_client_alive_interval: 300
 baseline_security_ssh_client_alive_count_max: 2
+baseline_security_ssh_permit_empty_passwords: "no"
+baseline_security_ssh_kbd_interactive_authentication: "no"
+baseline_security_ssh_use_pam: "yes"
+baseline_security_ssh_x11_forwarding: "no"
+baseline_security_ssh_allow_agent_forwarding: "no"
+baseline_security_ssh_allow_tcp_forwarding: "no"
+baseline_security_ssh_permit_tunnel: "no"
+baseline_security_ssh_gateway_ports: "no"
+baseline_security_ssh_permit_user_environment: "no"
+baseline_security_ssh_login_grace_time: 60
+baseline_security_ssh_max_startups: "10:30:60"
+baseline_security_ssh_max_sessions: 10
+baseline_security_ssh_log_level: VERBOSE
+baseline_security_ssh_banner: /etc/issue.net
+baseline_security_ssh_allow_groups: []
+baseline_security_ssh_crypto_policy: "DEFAULT:NO-SHA1"
+baseline_security_ssh_ciphers: ""
+baseline_security_ssh_macs: ""
+baseline_security_ssh_kex_algorithms: ""
+baseline_security_ssh_host_key_algorithms: ""
+baseline_security_ssh_pubkey_accepted_algorithms: ""
+baseline_security_ssh_config_mode: "0600"
+baseline_security_ssh_remove_conflicting_dropins: true
 
 # 방화벽이 ssh_port를 열 출발지 목록. 비면 열어 둔다.
 baseline_security_ssh_allowed_source_ips: []
@@ -42,6 +65,13 @@ baseline_security_firewall_monitoring_subnets: []
 baseline_security_firewall_stale_source_ips: "{{ baseline_security_ssh_allowed_source_ips }}"
 # 항목: port, proto(기본 tcp), sources
 baseline_security_firewall_ingress_rules: []
+baseline_security_firewall_prune_stale: true
+baseline_security_firewall_zone_target: DROP
+baseline_security_firewall_logging: low
+baseline_security_firewall_log_denied: true
+baseline_security_firewall_ipv6_enabled: true
+baseline_security_firewall_default_outgoing: allow
+baseline_security_firewall_allowed_outgoing_tcp_ports: []
 
 # fail2ban이 무시할 출발지
 baseline_security_admin_subnets: []
@@ -49,22 +79,64 @@ baseline_security_admin_subnets: []
 # SELinux
 baseline_security_selinux_mode: permissive
 baseline_security_selinux_policy: targeted
+baseline_security_apparmor_mode: enforce
+
+# S05a 계정·인증·PAM·배너 카탈로그 옵션. common 롤이 이 값을 우선 사용하고 없으면 표준 기본값을 쓴다.
+baseline_security_lock_root_account: true
+baseline_security_lock_system_accounts: true
+baseline_security_umask: "027"
+baseline_security_home_mode: "0700"
+baseline_security_banner_enabled: true
+baseline_security_banner_text: Authorized use only. Activity may be monitored and recorded.
+baseline_security_pam_password_min_length: 14
+baseline_security_pam_password_min_class: 3
+baseline_security_pam_password_remember: 5
+baseline_security_pam_password_max_days: 365
+baseline_security_pam_password_min_days: 1
+baseline_security_pam_password_warn_days: 7
+baseline_security_pam_password_hash: sha512
+baseline_security_pam_faillock_deny: 5
+baseline_security_pam_faillock_unlock_time: 900
+baseline_security_pam_faillock_fail_interval: 900
 
 # sudo 정책
+baseline_security_sudo_require_password: true
+baseline_security_sudo_nopasswd_accounts: []
+baseline_security_sudo_use_pty: true
+baseline_security_sudo_log_input: false
+baseline_security_sudo_log_output: false
+baseline_security_sudo_passwd_tries: 3
+baseline_security_sudo_restrict_su: true
+baseline_security_sudo_su_group: ""
 baseline_security_sudo_timestamp_timeout: 15
 baseline_security_sudo_log_file: /var/log/sudo.log
 
 # fail2ban. banaction이 빈 문자열이면 배포판 기본 동작을 유지한다. dummy는 운영자가 명시할 때만 쓴다.
+baseline_security_fail2ban_required: true
 baseline_security_fail2ban_bantime: 1h
 baseline_security_fail2ban_findtime: 10m
 baseline_security_fail2ban_maxretry: 5
 baseline_security_fail2ban_banaction: ""
+baseline_security_fail2ban_backend: ""
+baseline_security_fail2ban_logpath: ""
 
-# journald 영구 저장. 보존 한도는 common 롤이 정한다.
+# journald 영구 저장과 보존 한도. rsyslog 원격 전송은 TLS 기본이며 클라이언트 키는 시크릿이다.
 baseline_security_journald_storage: persistent
+baseline_security_journald_system_max_use: "1G"
+baseline_security_journald_max_retention_sec: "30day"
+baseline_security_journald_forward_to_syslog: true
+baseline_security_rsyslog_remote_enabled: false
+baseline_security_rsyslog_remote_address: ""
+baseline_security_rsyslog_remote_port: 6514
+baseline_security_rsyslog_remote_tls: true
+baseline_security_rsyslog_remote_ca_cert: ""
+baseline_security_rsyslog_remote_client_cert: ""
+baseline_security_rsyslog_remote_client_key: ""
+baseline_security_log_file_permissions_enforce: true
+baseline_security_logrotate_enabled: true
 
 # auditd. 전체 execve 추적 대신 인증·권한·시크릿·컨테이너 설정 이벤트만 기록한다. 키와 규칙 모양의 고정 표는 docs/spec/audit-watch-keys.md다.
-# 롤은 audit 패키지를 설치하지 않는다. 패키지가 없는 호스트는 규칙 배포와 적재를 건너뛴다.
+# 기본은 auditd 필수 설치·설정이다. baseline_security_auditd_required=false일 때만 설치-if-available로 동작한다.
 # 시크릿 파일 경로는 호스트마다 달라 값은 저장소에 두지 않고 인벤토리나 OpenBao에서 받는다.
 baseline_security_audit_watch_paths: []
 baseline_security_audit_container_config_paths:
@@ -110,7 +182,29 @@ baseline_security_audit_evidence_watch_paths:
 # 로그 로테이션: 파일 하나의 최대 크기(MB)와 보관 개수. 합계가 감사 로그 디스크 상한이다.
 baseline_security_audit_max_log_file: 50
 baseline_security_audit_num_logs: 10
+# auditd 필수 설치/서비스 정책. false면 기존 설치-if-available 동작을 유지한다.
+baseline_security_auditd_required: true
+baseline_security_audit_space_left_action: syslog
+baseline_security_audit_admin_space_left_action: halt
+baseline_security_audit_max_log_file_action: keep_logs
+baseline_security_audit_disk_full_action: halt
+baseline_security_audit_disk_error_action: syslog
+baseline_security_audit_flush: incremental_async
+baseline_security_audit_freq: 50
+baseline_security_audit_local_events: "yes"
+baseline_security_audit_log_format: RAW
+baseline_security_audit_immutable: false
 
 # augenrules가 합쳐 적재하는 규칙 디렉터리와 이 롤이 쓰는 파일. 파일 이름은 이 롤이 대체하는 infra-automation의 보안 롤과 같다: 이름이 다르면 두 파일이 합쳐져 같은 규칙이 중복으로 거부된다.
 baseline_security_audit_rules_dir: /etc/audit/rules.d
 baseline_security_audit_rules_file: "{{ baseline_security_audit_rules_dir }}/overseer.rules"
+
+# 표준 준수 감사와 예외 등록부. 예외 항목은 control, reason, owner, expires를 갖는다.
+baseline_security_exceptions: []
+baseline_security_compliance_profile: cis_server_l1
+baseline_security_compliance_scan_enabled: false
+baseline_security_compliance_evidence_dir: "{{ playbook_dir }}/../.logs/compliance"
+# S14 무결성 인벤토리와 AIDE 기준선. AIDE 초기 DB는 모든 베이스라인 변경 뒤에 만든다.
+baseline_security_integrity_check_enabled: true
+baseline_security_aide_enabled: true
+baseline_security_aide_schedule: daily

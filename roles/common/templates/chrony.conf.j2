@@ -1,9 +1,10 @@
 # Managed by Ansible - baseline common
+{% set nts = baseline_common_ntp_nts_enabled | default(false) | bool %}
 {% for pool in baseline_common_ntp_pools %}
-pool {{ pool }} iburst
+pool {{ pool }} iburst{{ ' nts' if nts else '' }}
 {% endfor %}
 {% for server in baseline_common_ntp_servers %}
-server {{ server }} iburst
+server {{ server }} iburst{{ ' nts' if nts else '' }}
 {% endfor %}
 
 driftfile /var/lib/chrony/drift

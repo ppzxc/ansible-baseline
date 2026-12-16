@@ -101,3 +101,7 @@
 {{ login_user_syscall_rule('clock_settime', 'evidence_time_change', '-F a0=0x0') -}}
 # 8-5. mount
 {{ login_user_syscall_rule('mount', 'evidence_mount') -}}
+{% if baseline_security_audit_immutable | default(false) %}
+# Immutable mode: -e 2 must be the last rule. Changing audit rules afterward requires a reboot.
+-e 2
+{% endif %}

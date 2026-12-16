@@ -3,13 +3,23 @@
 # playbooks/baseline_apply.yml이 baseline_raw_path 호스트에만 이 파일을 import 한다. 값과 템플릿은 현대 경로와 같다.
 # 파일 쓰기는 probe(sha256, 모드, 소유) sentinel과 write-temp/validate/move 헬퍼를 쓰고, 상태 확인은 바꿀 때만 표식을 찍는다.
 # raw는 check 모드를 지원하지 않아 --check에서 모든 raw 태스크를 건너뛴다. 어떤 raw 태스크도 check_mode: false를 두지 않는다.
+# 지원 범위: 명시 legacy OS 예외, vault/EPEL 저장소, 패키지 설치·제거, 비활성 서비스, 병합 sysctl·라이브 맞춤,
+# limits·코어 덤프 제한, 커널 모듈 블랙리스트, 시간 동기화(ntpd/chrony, NTS는 chrony만), 계정·키·sudo.
+# 미지원(현대 경로 전용): S01 커널·펌웨어·파티션 검사, 저장소 GPG 정책, 자동 보안 업데이트·재부팅,
+# cron/at 제한, PAM·login.defs·배너·홈 권한 강제. 필요하면 CentOS 6/7 예외 기간에 별도 패치 체계로 처리한다.
 - name: Common raw path (CentOS 6/7)
   vars:
-    _baseline_common_raw_sysctl: >-
-      {{ baseline_common_sysctl_settings
-      | combine(baseline_common_sysctl_ipv6_settings if baseline_common_disable_ipv6 | bool else {},
-      baseline_common_sysctl_extra_settings) }}
+    _baseline_common_raw_sysctl: "{{ _baseline_common_sysctl_merged }}"
   block:
+    # CentOS 6/7 raw 경로는 호스트별 명시 예외가 있어야만 계속한다. check 모드에서는 raw가 건너뛴다.
+    - name: "[COMMON-091] Enforce the explicit legacy OS exception (raw)"
+      ansible.builtin.raw: >-
+        if [ "{{ baseline_common_allow_legacy_os | bool }}" != "True" ]; then
+        echo "CentOS 6/7 raw path requires baseline_common_allow_legacy_os=true" >&2; false; fi
+      register: _baseline_common_raw_legacy
+      changed_when: false
+      failed_when: _baseline_common_raw_legacy.rc | default(0) != 0
+
     # EOL 저장소를 vault로 돌린다. 이미 바뀐 파일에는 아무 일도 하지 않는다.
     - name: "[COMMON-037] Point the EOL CentOS repositories at the vault (raw)"
       ansible.builtin.raw: >-
@@ -24,6 +34,23 @@
       register: _baseline_common_raw_packages
       changed_when: _baseline_common_raw_packages.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_packages.rc | default(0) != 0
+
+    - name: "[COMMON-092] Remove legacy packages (raw)"
+      ansible.builtin.raw: "{{ baseline_common_removed_packages | ppzxc.baseline.raw_yum_remove_cmd }}"
+      register: _baseline_common_raw_removed_packages
+      changed_when: _baseline_common_raw_removed_packages.stdout | default('') | ppzxc.baseline.raw_changed
+      failed_when: _baseline_common_raw_removed_packages.rc | default(0) != 0
+      when: baseline_common_removed_packages | length > 0
+
+    - name: "[COMMON-093] Disable unnecessary services (raw)"
+      ansible.builtin.raw: "{{ item | ppzxc.baseline.raw_service_disabled_cmd }}"
+      register: _baseline_common_raw_disabled_services
+      changed_when: _baseline_common_raw_disabled_services.stdout | default('') | ppzxc.baseline.raw_changed
+      failed_when: _baseline_common_raw_disabled_services.rc | default(0) != 0
+      loop: "{{ baseline_common_disabled_services }}"
+      loop_control:
+        label: "{{ item }}"
+      when: baseline_common_disabled_services | length > 0
 
     # CentOS 6에는 /etc/sysctl.d가 없어 두 버전 모두 sysctl.conf를 쓴다. sysctl 모듈의 기본 파일과 같다.
     - name: "[COMMON-024] Read the current sysctl.conf (raw)"
@@ -97,7 +124,10 @@
 
     - name: "[COMMON-030] Configure passwordless sudo via write-temp/validate/move (raw)"
       vars:
-        _content: "{{ item.name | ppzxc.baseline.raw_sudoers_line }}"
+        _nopasswd: >-
+          {{ (not (baseline_security_sudo_require_password | default(true) | bool))
+          or (item.name in (baseline_security_sudo_nopasswd_accounts | default([]))) }}
+        _content: "{{ item.name | ppzxc.baseline.raw_sudoers_line(_nopasswd) }}"
         _probe: >-
           {{ (_baseline_common_raw_sudoers_probe.results | default([]) | selectattr('item.name', 'equalto', item.name)
           | map(attribute='stdout', default='') | list + [''])[0] }}
@@ -172,6 +202,9 @@
           {%- set _ = r.append({'domain': d, 'limit_type': t, 'limit_item': i,
           'value': baseline_common_limit_nofile if i == 'nofile' else baseline_common_limit_nproc}) -%}
           {%- endfor -%}
+          {%- if baseline_common_disable_core_dumps | bool -%}
+          {%- set _ = r.append({'domain': '*', 'limit_type': 'hard', 'limit_item': 'core', 'value': 0}) -%}
+          {%- endif -%}
           {{ r }}
         _content: >-
           {{ (_baseline_common_raw_limits_current.stdout | default('') | ppzxc.baseline.raw_read_extract(true))
@@ -181,6 +214,24 @@
       changed_when: >-
         _baseline_common_raw_limits_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
       failed_when: _baseline_common_raw_limits_push.rc | default(0) != 0
+
+    - name: Probe the kernel module blacklist hash and mode (raw)
+      ansible.builtin.raw: "{{ '/etc/modprobe.d/99-baseline-blacklist.conf' | ppzxc.baseline.raw_probe_cmd }}"
+      register: _baseline_common_raw_blacklist_probe
+      changed_when: false
+      failed_when: false
+      when: baseline_common_kernel_modules_blacklist | length > 0
+
+    - name: "[COMMON-094] Configure the kernel module blacklist via write-temp/validate/move (raw)"
+      vars:
+        _content: "{{ lookup('ansible.builtin.template', 'modprobe-blacklist.conf.j2') }}"
+      ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/modprobe.d/99-baseline-blacklist.conf', 'root', 'root', '0644', 'true') }}"
+      register: _baseline_common_raw_blacklist_push
+      changed_when: >-
+        _baseline_common_raw_blacklist_probe.stdout | default('')
+        | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
+      failed_when: _baseline_common_raw_blacklist_push.rc | default(0) != 0
+      when: baseline_common_kernel_modules_blacklist | length > 0
 
     - name: "[COMMON-052] Probe the shell aliases hash and mode (raw)"
       ansible.builtin.raw: "{{ '/etc/profile.d/99-aliases.sh' | ppzxc.baseline.raw_probe_cmd }}"
@@ -283,6 +334,7 @@
       register: _baseline_common_raw_epel
       changed_when: _baseline_common_raw_epel.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: false
+      when: baseline_common_epel_enabled | bool
 
     - name: "[COMMON-047] Probe the chrony.conf hash and mode (CentOS 7, raw)"
       ansible.builtin.raw: "{{ '/etc/chrony.conf' | ppzxc.baseline.raw_probe_cmd }}"

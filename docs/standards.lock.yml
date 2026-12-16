@@ -1,0 +1,76 @@
+# 표준 잠금표. 배포판·버전별 목표 벤치마크, 프로파일, STIG 릴리스와 갱신 절차를 고정한다.
+# 운영 값이 바뀌면 이 파일과 통제 매핑을 같은 변경에서 갱신한다.
+version: 1
+updated: "2026-12-16"
+default_profile: cis_server_l1
+profiles:
+  cis_server_l1:
+    name: CIS Level 1 Server
+    cis_level: 1
+    severity: standard
+  cis_server_l2:
+    name: CIS Level 2 Server
+    cis_level: 2
+    severity: hardened
+  stig:
+    name: DISA STIG
+    cis_level: null
+    severity: high-assurance
+platforms:
+  - distribution: RedHat
+    versions: ["9", "10"]
+    benchmark: "CIS Red Hat Enterprise Linux Benchmark"
+    benchmark_version: "v2.0.0"
+    stig_release: "V2R4"
+    profiles:
+      cis_server_l1: "xccdf_org.ssgproject.content_profile_cis"
+      cis_server_l2: "xccdf_org.ssgproject.content_profile_cis"
+      stig: "xccdf_org.ssgproject.content_profile_stig"
+    audit_tool: oscap
+    datastream_glob: "/usr/share/xml/scap/ssg/content/ssg-rhel*-ds.xml"
+  - distribution: Rocky
+    versions: ["9", "10"]
+    benchmark: "CIS Rocky Linux Benchmark"
+    benchmark_version: "v2.0.0"
+    stig_release: "V2R4"
+    profiles:
+      cis_server_l1: "xccdf_org.ssgproject.content_profile_cis"
+      cis_server_l2: "xccdf_org.ssgproject.content_profile_cis"
+      stig: "xccdf_org.ssgproject.content_profile_stig"
+    audit_tool: oscap
+    datastream_glob: "/usr/share/xml/scap/ssg/content/ssg-rhel*-ds.xml"
+  - distribution: Ubuntu
+    versions: ["22.04", "24.04"]
+    benchmark: "CIS Ubuntu Linux Benchmark"
+    benchmark_version: "v2.0.0"
+    stig_release: "V2R1"
+    profiles:
+      cis_server_l1: "xccdf_org.ssgproject.content_profile_cis_level1_server"
+      cis_server_l2: "xccdf_org.ssgproject.content_profile_cis_level2_server"
+      stig: "xccdf_org.ssgproject.content_profile_stig"
+    audit_tool: oscap
+    datastream_glob: "/usr/share/xml/scap/ssg/content/ssg-ubuntu*-ds.xml"
+  - distribution: Debian
+    versions: ["12", "13"]
+    benchmark: "CIS Debian Linux Benchmark"
+    benchmark_version: "v2.0.0"
+    stig_release: "V1R1"
+    profiles:
+      cis_server_l1: "xccdf_org.ssgproject.content_profile_cis"
+      cis_server_l2: "xccdf_org.ssgproject.content_profile_cis"
+      stig: "xccdf_org.ssgproject.content_profile_stig"
+    audit_tool: oscap
+    datastream_glob: "/usr/share/xml/scap/ssg/content/ssg-debian*-ds.xml"
+legacy:
+  - distribution: CentOS
+    versions: ["6", "7"]
+    handling: "Raw Provisioning Path explicit host exception (baseline_common_allow_legacy_os=true)"
+    migrate_before: "2027-06-30"
+refresh:
+  cadence: annual-and-on-CIS/STIG-release
+  owner: security-baseline-owner
+  procedure:
+    - "Review CIS Benchmark, DISA STIG and ComplianceAsCode release notes."
+    - "Update benchmark_version, stig_release and profile IDs in this lock file."
+    - "Update docs/controls/*.yml mappings and run scripts/validate_specs.py and pytest."
+    - "Record the change and approver in the change ticket."

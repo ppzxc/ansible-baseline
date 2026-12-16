@@ -4,7 +4,10 @@
   hosts: all
   gather_facts: false
   tasks:
-    - name: Create the operator account
+    - name: Create the operator accounts
       ansible.builtin.user:
-        name: baseline-admin
+        name: "{{ item }}"
         state: present
+      loop:
+        - baseline-admin
+        - baseline-ops

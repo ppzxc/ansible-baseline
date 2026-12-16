@@ -101,6 +101,26 @@
     mode: '0644'
   when: ansible_facts['os_family'] == "Debian"
 
+- name: "[DOC-021] Verify Docker GPG key fingerprint (Debian/Ubuntu)"
+  ansible.builtin.command:
+    argv:
+      - gpg
+      - --batch
+      - --show-keys
+      - --with-colons
+      - /etc/apt/keyrings/docker.asc
+  register: _baseline_docker_engine_deb_gpg
+  changed_when: false
+  failed_when: >-
+    (baseline_docker_engine_gpg_fingerprint | default('') | string | replace(' ', '') | upper | length == 0)
+    or ((baseline_docker_engine_gpg_fingerprint | string | replace(' ', '') | upper)
+        not in (_baseline_docker_engine_deb_gpg.stdout | default('')
+                | regex_findall('(?m)^fpr:+([0-9A-Fa-f]+):') | map('upper') | list))
+  when:
+    - ansible_facts['os_family'] == "Debian"
+    - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
 - name: "[DOC-008] Configure Docker CE repository (Debian/Ubuntu)"
   ansible.builtin.apt_repository:
     repo: >-
@@ -112,16 +132,10 @@
   when: ansible_facts['os_family'] == "Debian"
 
 # 3. Install Docker CE Engine and Plugins
-- name: "[DOC-009] Install latest Docker CE and Compose plugin packages"
+- name: "[DOC-009] Install Docker CE and Compose plugin packages"
   ansible.builtin.package:
-    name:
-      - docker-ce
-      - docker-ce-cli
-      - containerd.io
-      - docker-buildx-plugin
-      - docker-compose-plugin
-      - acl
-    state: present
+    name: "{{ _baseline_docker_engine_packages }}"
+    state: "{{ _baseline_docker_engine_packages_state }}"
     update_cache: true
   when: _baseline_docker_engine_supported
   # Under --check on a host without the Docker repo yet, DOC-004/DOC-008 only simulated the
@@ -129,7 +143,39 @@
   # provisioned host the repo exists and the check reports real drift as usual.
   ignore_errors: "{{ ansible_check_mode }}"
 
-# 4. Deploy Hardened Docker daemon.json
+- name: "[DOC-022] Ensure Docker socket group exists"
+  ansible.builtin.group:
+    name: "{{ baseline_docker_engine_socket_group }}"
+    state: present
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-023] Validate Docker daemon hardening policy"
+  ansible.builtin.assert:
+    that:
+      - not (baseline_docker_engine_rootless | bool)
+      - (baseline_docker_engine_socket_mode | default('') | string) is match('^0?[0-7]{3}$')
+      - (baseline_docker_engine_socket_group | default('') | string | trim | length) > 0
+      - (baseline_docker_engine_storage_driver | default('') | string | trim | length) > 0
+      - (baseline_docker_engine_userns_remap | default('') | string | trim) is match('^(default|[a-z_][a-z0-9_-]*:[a-z_][a-z0-9_-]*)?$')
+      - >-
+        (baseline_docker_engine_default_ulimits | default([]) | map(attribute='name', default='')
+         | reject('equalto', '') | list | length)
+        == (baseline_docker_engine_default_ulimits | default([]) | length)
+      - >-
+        (baseline_docker_engine_default_ulimits | default([]) | map(attribute='soft', default='')
+         | reject('equalto', '') | list | length)
+        == (baseline_docker_engine_default_ulimits | default([]) | length)
+      - >-
+        (baseline_docker_engine_default_ulimits | default([]) | map(attribute='hard', default='')
+         | reject('equalto', '') | list | length)
+        == (baseline_docker_engine_default_ulimits | default([]) | length)
+    fail_msg: >-
+      Docker daemon hardening policy is invalid. Check baseline_docker_engine_socket_mode,
+      baseline_docker_engine_socket_group, storage_driver, userns_remap, default_ulimits, and
+      rootless (rootless is a separate handoff; see docs/docker-handoff.md).
+  when: _baseline_docker_engine_supported
+
+# 4. Deploy Hardened Docker daemon.json and socket policy
 - name: "[DOC-010] Create /etc/docker directory"
   ansible.builtin.file:
     path: /etc/docker
@@ -143,6 +189,38 @@
   ansible.builtin.template:
     src: daemon.json.j2
     dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: '0644'
+  when: _baseline_docker_engine_supported
+  notify: Restart docker
+
+- name: "[DOC-024] Create Docker systemd drop-in directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /etc/systemd/system/docker.socket.d
+    - /etc/systemd/system/docker.service.d
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-025] Deploy Docker socket permission drop-in"
+  ansible.builtin.template:
+    src: docker-socket-dropin.conf.j2
+    dest: /etc/systemd/system/docker.socket.d/10-baseline-socket.conf
+    owner: root
+    group: root
+    mode: '0644'
+  when: _baseline_docker_engine_supported
+  notify: Restart docker
+
+- name: "[DOC-026] Deploy Docker service socket permission drop-in"
+  ansible.builtin.template:
+    src: docker-service-socket-dropin.conf.j2
+    dest: /etc/systemd/system/docker.service.d/10-baseline-socket.conf
     owner: root
     group: root
     mode: '0644'
@@ -163,17 +241,33 @@
     - baseline_docker_engine_live | bool
     - not (ansible_check_mode | default(false))
 
-# 6. Add Admin & Docker enabled users to docker group
-- name: "[DOC-013] Add admin user to docker group"
+- name: "[DOC-027] Inspect the Docker socket"
+  ansible.builtin.stat:
+    path: /var/run/docker.sock
+  register: _baseline_docker_engine_socket_stat
+  when: _baseline_docker_engine_supported
+
+- name: "[DOC-028] Enforce Docker socket ownership and mode"
+  ansible.builtin.file:
+    path: /var/run/docker.sock
+    owner: root
+    group: "{{ baseline_docker_engine_socket_group }}"
+    mode: "{{ baseline_docker_engine_socket_mode }}"
+  when:
+    - _baseline_docker_engine_supported
+    - _baseline_docker_engine_socket_stat.stat.exists | default(false)
+
+# 6. Add explicitly authorized users to docker group
+- name: "[DOC-013] Add explicitly authorized users to docker group"
   ansible.builtin.user:
     name: "{{ item.name }}"
-    groups: docker
+    groups: "{{ baseline_docker_engine_socket_group }}"
     append: true
   loop: "{{ baseline_common_accounts | default([]) }}"
   when:
     - item.name is defined
     - item.state | default('present') != 'absent'
-    - item.docker | default(item.tier | default('user') in ['admin', 'operator']) | bool
+    - item | docker_has_docker_access(baseline_docker_engine_require_explicit_docker_access | bool)
     - _baseline_docker_engine_supported
     - not (ansible_check_mode | default(false))
 
@@ -192,9 +286,11 @@
     name: "{{ baseline_docker_engine_svc_user }}"
     uid: "{{ baseline_docker_engine_svc_uid }}"
     group: "{{ baseline_docker_engine_mgmt_group }}"
-    groups:
-      - "{{ baseline_docker_engine_mgmt_group }}"
-      - docker
+    groups: >-
+      {{ [baseline_docker_engine_mgmt_group]
+         + ([baseline_docker_engine_socket_group]
+            if baseline_docker_engine_dockersvc_in_docker_group | bool else []) }}
+    append: true
     shell: /sbin/nologin
     create_home: false
     system: true
@@ -202,6 +298,33 @@
   when:
     - _baseline_docker_engine_supported
     - not (ansible_check_mode | default(false))
+
+- name: "[DOC-029] Check dockersvc docker group membership"
+  ansible.builtin.command:
+    argv:
+      - id
+      - -nG
+      - "{{ baseline_docker_engine_svc_user }}"
+  register: _baseline_docker_engine_svc_groups
+  changed_when: false
+  when:
+    - _baseline_docker_engine_supported
+    - not (baseline_docker_engine_dockersvc_in_docker_group | bool)
+    - not (ansible_check_mode | default(false))
+
+- name: "[DOC-030] Remove dockersvc from docker group when not required"
+  ansible.builtin.command:
+    argv:
+      - gpasswd
+      - -d
+      - "{{ baseline_docker_engine_svc_user }}"
+      - "{{ baseline_docker_engine_socket_group }}"
+  changed_when: true
+  when:
+    - _baseline_docker_engine_supported
+    - not (baseline_docker_engine_dockersvc_in_docker_group | bool)
+    - not (ansible_check_mode | default(false))
+    - baseline_docker_engine_socket_group in (_baseline_docker_engine_svc_groups.stdout | default('')).split()
 
 - name: "[DOC-016] Create FHS standard service and data directories (/opt/services, /data, /backup)"
   ansible.builtin.file:
@@ -245,18 +368,16 @@
     mode: '0644'
   when: _baseline_docker_engine_supported
 
-- name: "[DOC-019] Add admin and operator users to dockermgmt group"
+- name: "[DOC-019] Add management users to dockermgmt group"
   ansible.builtin.user:
     name: "{{ item.name }}"
-    groups:
-      - "{{ baseline_docker_engine_mgmt_group }}"
-      - docker
+    groups: "{{ baseline_docker_engine_mgmt_group }}"
     append: true
   loop: "{{ baseline_common_accounts | default([]) }}"
   when:
     - item.name is defined
     - item.state | default('present') != 'absent'
-    - item.docker | default(item.tier | default('user') in ['admin', 'operator']) | bool
+    - item | docker_has_mgmt_access
     - _baseline_docker_engine_supported
     - not (ansible_check_mode | default(false))
 
@@ -275,6 +396,54 @@
   when:
     - item.0.name is defined
     - item.0.state | default('present') != 'absent'
-    - item.0.docker | default(item.0.tier | default('user') in ['admin', 'operator']) | bool
+    - item.0 | docker_has_mgmt_access
     - _baseline_docker_engine_supported
+    - not (ansible_check_mode | default(false))
+
+# 8. Audit and optional pruning of Docker group access
+- name: "[DOC-031] Read group membership for Docker access audit"
+  ansible.builtin.getent:
+    database: group
+    split: ":"
+  when:
+    - _baseline_docker_engine_supported
+    - (baseline_docker_engine_audit_group_members | bool) or (baseline_docker_engine_prune_undeclared_docker_members | bool)
+
+- name: "[DOC-032] Compute Docker group membership audit"
+  ansible.builtin.set_fact:
+    _baseline_docker_engine_group_audit: >-
+      {{ baseline_common_accounts | default([]) | docker_group_audit(
+           (ansible_facts.getent_group | default({})),
+           baseline_docker_engine_socket_group,
+           baseline_docker_engine_mgmt_group,
+           (baseline_docker_engine_require_explicit_docker_access | bool),
+           baseline_docker_engine_svc_user,
+           (baseline_docker_engine_dockersvc_in_docker_group | bool)) }}
+  when:
+    - _baseline_docker_engine_supported
+    - (baseline_docker_engine_audit_group_members | bool) or (baseline_docker_engine_prune_undeclared_docker_members | bool)
+
+- name: "[DOC-033] Report Docker group membership audit"
+  ansible.builtin.debug:
+    var: _baseline_docker_engine_group_audit
+  when:
+    - _baseline_docker_engine_supported
+    - baseline_docker_engine_audit_group_members | bool
+    - _baseline_docker_engine_group_audit is defined
+
+- name: "[DOC-034] Prune undeclared docker group members when enabled"
+  ansible.builtin.command:
+    argv:
+      - gpasswd
+      - -d
+      - "{{ item }}"
+      - "{{ baseline_docker_engine_socket_group }}"
+  loop: "{{ _baseline_docker_engine_group_audit | default({}) | docker_group_prune_plan(baseline_docker_engine_prune_undeclared_docker_members | bool) }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: true
+  when:
+    - _baseline_docker_engine_supported
+    - baseline_docker_engine_prune_undeclared_docker_members | bool
+    - _baseline_docker_engine_group_audit is defined
     - not (ansible_check_mode | default(false))

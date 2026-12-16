@@ -1,0 +1,310 @@
+role: common
+controls:
+  COMMON-001:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-003:
+    - CIS 1.2.1
+    - NIST CM-7
+    - STIG RHEL-09-215010
+  COMMON-008:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-009:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-011:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-012:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-013:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-014:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-015:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-016:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213020
+  COMMON-018:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-019:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-020:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-021:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-022:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-023:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-024:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-025:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-026:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-027:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-028:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-029:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-030:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-031:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-032:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-033:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-411010
+  COMMON-034:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213020
+  COMMON-035:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213020
+  COMMON-036:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213020
+  COMMON-037:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-038:
+    - CIS 1.2.1
+    - NIST CM-7
+    - STIG RHEL-09-215010
+  COMMON-040:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-041:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-042:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-043:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-044:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-045:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-046:
+    - CIS 2.2.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-047:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-048:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-049:
+    - CIS 2.2.1
+    - NIST AU-8
+    - STIG RHEL-09-211010
+  COMMON-052:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-053:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-054:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-055:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-056:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-057:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-211020
+  COMMON-060:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-061:
+    - CIS 1.1.1
+    - NIST SC-28
+    - STIG RHEL-09-211030
+  COMMON-062:
+    - CIS 1.10
+    - NIST SI-7
+    - STIG RHEL-09-212010
+  COMMON-063:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-064:
+    - CIS 1.1.2
+    - NIST CM-6
+    - STIG RHEL-09-231010
+  COMMON-065:
+    - CIS 1.4.1
+    - NIST AC-6
+    - STIG RHEL-09-212020
+  COMMON-066:
+    - CIS 1.2.1
+    - NIST SI-7
+    - STIG RHEL-09-215010
+  COMMON-067:
+    - CIS 1.2.1
+    - NIST CM-7
+    - STIG RHEL-09-215010
+  COMMON-068:
+    - CIS 2.2.1
+    - NIST CM-7
+    - STIG RHEL-09-211010
+  COMMON-069:
+    - CIS 5.1.8
+    - NIST AC-6
+    - STIG RHEL-09-411010
+  COMMON-070:
+    - CIS 1.2.1
+    - NIST SI-2
+    - STIG RHEL-09-215020
+  COMMON-071:
+    - CIS 1.2.1
+    - NIST SI-2
+    - STIG RHEL-09-215020
+  COMMON-076:
+    - CIS 1.1.1
+    - NIST CM-7
+    - STIG RHEL-09-213010
+  COMMON-077:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213020
+  COMMON-078:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213010
+  COMMON-080:
+    - CIS 5.4.1
+    - NIST AC-6
+    - STIG RHEL-09-411010
+  COMMON-081:
+    - CIS 5.4.1
+    - NIST AC-6
+    - STIG RHEL-09-411010
+  COMMON-082:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-411020
+  COMMON-083:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-411020
+  COMMON-084:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-411020
+  COMMON-085:
+    - CIS 5.4.1
+    - NIST AC-7
+    - STIG RHEL-09-411030
+  COMMON-086:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-411020
+  COMMON-087:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-411020
+  COMMON-088:
+    - CIS 5.4.1
+    - NIST CM-6
+    - STIG RHEL-09-411040
+  COMMON-089:
+    - CIS 5.4.1
+    - NIST AC-6
+    - STIG RHEL-09-411050
+  COMMON-090:
+    - CIS 1.7.1
+    - NIST AC-8
+    - STIG RHEL-09-211020
+  COMMON-091:
+    - CIS 1.1.1
+    - NIST CM-6
+    - STIG RHEL-09-210010
+  COMMON-092:
+    - CIS 1.2.1
+    - NIST CM-7
+    - STIG RHEL-09-215010
+  COMMON-093:
+    - CIS 2.2.1
+    - NIST CM-7
+    - STIG RHEL-09-211010
+  COMMON-094:
+    - CIS 1.1.1
+    - NIST CM-7
+    - STIG RHEL-09-213010

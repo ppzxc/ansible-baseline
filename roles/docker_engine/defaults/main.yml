@@ -10,6 +10,36 @@ baseline_docker_engine_metrics_enabled: true
 baseline_docker_engine_metrics_address: "127.0.0.1:9323"
 baseline_docker_engine_userland_proxy: false
 baseline_docker_engine_iptables: true
+# 데몬 하드닝. experimental은 기본으로 끄고, 컨테이너 간 통신은 차단하며 no-new-privileges를 기본으로 켠다.
+baseline_docker_engine_experimental: false
+baseline_docker_engine_icc: false
+baseline_docker_engine_no_new_privileges: true
+# 비면 키를 넣지 않는다. 예: default 또는 user:group (호스트 고정)
+baseline_docker_engine_userns_remap: ""
+# RedHat 계열은 SELinux 기본 활성, Debian 계열은 기본 비활성이다. 호스트 옵션으로 명시 조정할 수 있다.
+baseline_docker_engine_selinux_enabled: "{{ (ansible_facts['os_family'] | default('')) == 'RedHat' }}"
+# 비면 키를 넣지 않는다(도커 기본 seccomp 프로파일).
+baseline_docker_engine_seccomp_profile: ""
+baseline_docker_engine_storage_driver: "overlay2"
+# 항목 형식: {name: nofile, soft: 65535, hard: 65535}. 비면 default-ulimits 키를 넣지 않는다.
+baseline_docker_engine_default_ulimits: []
+# Debian/Ubuntu Docker CE 저장소 GPG 키 지문(공개 값). gpg --show-keys 결과와 대조하고 다르면 실패한다.
+baseline_docker_engine_gpg_fingerprint: "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
+# 빈 문자열이면 배포판 최신 패키지 정책(state: latest). 값이 있으면 docker-ce와 docker-ce-cli를 해당 버전으로 고정한다.
+baseline_docker_engine_package_version: ""
+# 이 시스템 데몬 롤은 rootless 배포를 설치하지 않는다. true는 정책 검증에서 실패하며 docs/docker-handoff.md를 따른다.
+baseline_docker_engine_rootless: false
+# 추가 daemon.json 항목. 기본 생성 키와 재귀 병합되며 여기 값이 우선한다.
+baseline_docker_engine_daemon_json_extra: {}
+# docker 그룹은 사실상 root 동등 권한이다. tier가 admin/operator라는 이유만으로 넣지 않고 명시 docker: true만 허용한다.
+baseline_docker_engine_require_explicit_docker_access: true
+baseline_docker_engine_socket_mode: "0660"
+baseline_docker_engine_socket_group: "docker"
+baseline_docker_engine_audit_group_members: true
+# 기본은 보고만 한다. true이면 docker 그룹의 미선언 구성원을 gpasswd -d로 제거한다(root는 보호).
+baseline_docker_engine_prune_undeclared_docker_members: false
+# dockersvc는 기본적으로 docker 그룹에 넣지 않는다. 이 옵션이 true일 때만 가입을 유지한다.
+baseline_docker_engine_dockersvc_in_docker_group: false
 
 # false이면 containerd와 docker를 시작하지 않고 daemon.json 변경에도 다시 시작하지 않는다.
 # 컨테이너 시험처럼 dockerd를 띄울 수 없는 곳에서 쓴다.

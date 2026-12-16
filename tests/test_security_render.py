@@ -23,8 +23,13 @@ CTX = {
     "baseline_security_fail2ban_findtime": "10m",
     "baseline_security_fail2ban_bantime": "1h",
     "baseline_security_fail2ban_banaction": "",
+    "baseline_security_fail2ban_backend": "",
+    "baseline_security_fail2ban_logpath": "",
     "baseline_security_admin_subnets": ["192.0.2.0/24"],
     "baseline_security_journald_storage": "persistent",
+    "baseline_security_journald_system_max_use": "1G",
+    "baseline_security_journald_max_retention_sec": "30day",
+    "baseline_security_journald_forward_to_syslog": True,
     "baseline_security_ssh_source_allowed": ["192.0.2.0/24", "198.51.100.7/32", "2001:db8::/32"],
 }
 CASES = [

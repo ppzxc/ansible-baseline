@@ -1,5 +1,8 @@
 # Managed by Ansible - baseline common (CentOS 6 ntpd)
 driftfile /var/lib/ntp/drift
+{% if baseline_common_ntp_nts_enabled | default(false) | bool %}
+# NTS is enabled but legacy ntpd does not support NTS. Move to chrony or disable baseline_common_ntp_nts_enabled.
+{% endif %}
 
 restrict default kod nomodify notrap nopeer noquery
 restrict -6 default kod nomodify notrap nopeer noquery

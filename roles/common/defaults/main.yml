@@ -5,6 +5,30 @@ baseline_common_timezone: Asia/Seoul
 # 운영 호스트에서 커널과 시계에 닿는 태스크를 돌린다. 컨테이너 테스트만 false다.
 baseline_common_live: true
 
+# S01 설치 시점 기준선. 검증만 하고 파티션·암호화·부팅 구성을 바꾸지 않는다.
+baseline_common_os_support_matrix:
+  RedHat: ["9", "10"]
+  Rocky: ["9", "10"]
+  Ubuntu: ["22.04", "24.04"]
+  Debian: ["12", "13"]
+# CentOS 6/7 raw 경로 예외는 호스트별로 명시한다.
+baseline_common_allow_legacy_os: false
+baseline_common_install_checks_strict: true
+baseline_common_require_encrypted_root: true
+baseline_common_require_secure_boot: true
+baseline_common_required_partitions:
+  - /
+  - /var
+  - /var/log
+  - /var/log/audit
+  - /home
+baseline_common_mount_options:
+  /tmp: nodev,nosuid,noexec
+  /var/tmp: nodev,nosuid,noexec
+  /dev/shm: nodev,nosuid,noexec
+  /home: nodev,nosuid
+baseline_common_bootloader_require_config_mode: "0400"
+
 # curl은 두지 않는다. RHEL 계열 8+는 curl-minimal이 /usr/bin/curl을 주고 curl 패키지와 충돌한다.
 baseline_common_packages:
   - wget
@@ -17,6 +41,19 @@ baseline_common_packages:
   - tar
   - gzip
   - sudo
+baseline_common_package_state: present
+baseline_common_repo_gpgcheck: true
+# true면 이 롤이 dnf-automatic/unattended-upgrades를 설정한다. false면 외부 패치 체계로 넘긴다.
+baseline_common_security_updates_enabled: true
+baseline_common_automatic_reboot: false
+baseline_common_automatic_reboot_time: "03:00"
+baseline_common_removed_packages:
+  - xinetd
+  - inetd
+  - tftp-server
+  - ypserv
+baseline_common_disabled_services: []
+baseline_common_epel_enabled: true
 
 baseline_common_ntp_pools:
   - kr.pool.ntp.org
@@ -24,9 +61,11 @@ baseline_common_ntp_servers:
   - time.kriss.re.kr
   - time2.kriss.re.kr
   - time.cloudflare.com
+baseline_common_ntp_nts_enabled: false
 
 # 관리 계정. Asset access 절과 operators 문서에서 해석한 값이 이 변수로 온다.
-# 항목: name, tier(admin이면 NOPASSWD sudo), keys, revoked_keys, shell, comment, uid, gid, groups, sudo, state
+# 항목: name, tier, keys, revoked_keys, shell, comment, uid, gid, groups, sudo, state
+# 관리자 sudo는 기본적으로 비밀번호 재인증이며, baseline_security_sudo_nopasswd_accounts에 명시한 계정만 NOPASSWD다.
 baseline_common_accounts: []
 
 # 이번 실행에서 지울 계정. 실행 변수 target_removed_users에서 온다. 빈 값은 아무 계정도 지우지 않는다.
@@ -61,6 +100,44 @@ baseline_common_sysctl_settings:
   fs.protected_hardlinks: 1
   fs.protected_symlinks: 1
   kernel.randomize_va_space: 2
+baseline_common_sysctl_hardening_settings:
+  net.ipv4.conf.all.rp_filter: 1
+  net.ipv4.conf.default.rp_filter: 1
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.default.accept_redirects: 0
+  net.ipv4.conf.all.secure_redirects: 0
+  net.ipv4.conf.default.secure_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.conf.default.send_redirects: 0
+  net.ipv4.conf.all.accept_source_route: 0
+  net.ipv4.conf.default.accept_source_route: 0
+  net.ipv4.conf.all.log_martians: 1
+  net.ipv4.conf.default.log_martians: 1
+  net.ipv4.tcp_syncookies: 1
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  net.ipv4.icmp_ignore_bogus_error_responses: 1
+  net.ipv6.conf.all.accept_redirects: 0
+  net.ipv6.conf.default.accept_redirects: 0
+  net.ipv6.conf.all.accept_source_route: 0
+  net.ipv6.conf.default.accept_source_route: 0
+  kernel.dmesg_restrict: 1
+  kernel.kptr_restrict: 2
+  kernel.kexec_load_disabled: 1
+  kernel.yama.ptrace_scope: 1
+  kernel.unprivileged_bpf_disabled: 1
+  kernel.perf_event_paranoid: 2
+  fs.suid_dumpable: 0
+  fs.protected_fifos: 1
+  fs.protected_regular: 1
+  vm.mmap_min_addr: 65536
+baseline_common_kernel_modules_blacklist:
+  - cramfs
+  - freevxfs
+  - jffs2
+  - hfs
+  - hfsplus
+  - udf
+baseline_common_disable_core_dumps: true
 baseline_common_sysctl_ipv6_settings:
   net.ipv6.conf.all.disable_ipv6: 1
   net.ipv6.conf.default.disable_ipv6: 1
@@ -69,6 +146,26 @@ baseline_common_sysctl_extra_settings: {}
 
 baseline_common_limit_nofile: 65535
 baseline_common_limit_nproc: 65535
+
+# S05a 계정 잠금·비밀번호/PAM·umask·홈 권한·로그인 배너.
+# 운영 OpenBao/기존 보안 옵션(baseline_security_*)이 있으면 그 값을 따르고 없으면 표준 기본값을 쓴다.
+baseline_common_lock_root_account: "{{ baseline_security_lock_root_account | default(true) }}"
+baseline_common_lock_system_accounts: "{{ baseline_security_lock_system_accounts | default(true) }}"
+baseline_common_umask: "{{ baseline_security_umask | default('027') }}"
+baseline_common_home_mode: "{{ baseline_security_home_mode | default('0700') }}"
+baseline_common_banner_enabled: "{{ baseline_security_banner_enabled | default(true) }}"
+baseline_common_banner_text: >-
+  {{ baseline_security_banner_text | default('Authorized use only. Activity may be monitored and recorded.') }}
+baseline_common_pam_password_min_length: "{{ baseline_security_pam_password_min_length | default(14) }}"
+baseline_common_pam_password_min_class: "{{ baseline_security_pam_password_min_class | default(3) }}"
+baseline_common_pam_password_remember: "{{ baseline_security_pam_password_remember | default(5) }}"
+baseline_common_pam_password_max_days: "{{ baseline_security_pam_password_max_days | default(365) }}"
+baseline_common_pam_password_min_days: "{{ baseline_security_pam_password_min_days | default(1) }}"
+baseline_common_pam_password_warn_days: "{{ baseline_security_pam_password_warn_days | default(7) }}"
+baseline_common_pam_password_hash: "{{ baseline_security_pam_password_hash | default('sha512') }}"
+baseline_common_pam_faillock_deny: "{{ baseline_security_pam_faillock_deny | default(5) }}"
+baseline_common_pam_faillock_unlock_time: "{{ baseline_security_pam_faillock_unlock_time | default(900) }}"
+baseline_common_pam_faillock_fail_interval: "{{ baseline_security_pam_faillock_fail_interval | default(900) }}"
 
 baseline_common_aliases:
   - { name: dcd, cmd: "docker compose down -v" }
