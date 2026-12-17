@@ -139,6 +139,20 @@
   notify: Load audit rules
   when: baseline_security_audit_tools_probe.rc | default(1) == 0
 
+- name: "[SEC-220] Warn that the kernel audit rules remain locked after immutable mode is disabled"
+  ansible.builtin.debug:
+    msg: >-
+      Kernel audit rules remain locked (-e 2) on {{ inventory_hostname }} although
+      baseline_security_audit_immutable is false. This is expected until a reboot after disabling immutable mode;
+      verify auditctl -s enabled before changing rules.
+  when:
+    - baseline_security_audit_tools_probe.rc | default(1) == 0
+    - baseline_security_audit_loaded_probe.rc | default(1) == 0
+    - not (_baseline_security_opt_audit_immutable | bool)
+    - >-
+      baseline_security_audit_loaded_probe.stdout | default('')
+      | security_audit_kernel_locked
+
 # 적재를 건너뛴 것이 조용히 ok로 끝나지 않게 경고를 남긴다. 실패시키지 않는다: 커널 audit을 쓸 수 없는 호스트가 규칙이 바뀔 때마다 실패하기 때문이다.
 - name: "[SEC-084] Warn that the changed audit rules were not loaded (audit tools or kernel audit unavailable)"
   ansible.builtin.debug:

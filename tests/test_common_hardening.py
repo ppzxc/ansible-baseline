@@ -370,6 +370,22 @@ def test_pam_faillock_preserves_mfa_target_and_jump_semantics():
     assert pam_faillock_auth_text(bundled) == bundled
 
 
+def test_pam_faillock_preserves_success_jump_when_target_is_outside_file():
+    outside = (
+        "auth [success=2 default=ignore] pam_unix.so nullok\n"
+        "auth requisite pam_deny.so\n"
+    )
+    merged = pam_faillock_auth_text(outside)
+    assert "success=3" in next(line for line in merged.splitlines() if "pam_unix.so" in line)
+    assert "pam_faillock.so authfail" in [line for line in merged.splitlines() if "pam_faillock.so authfail" in line][0]
+    with pytest.raises(ValueError):
+        pam_faillock_auth_text(
+            "auth [success=1 default=ignore] pam_unix.so nullok\n"
+            "@include common-extra\n"
+            "auth requisite pam_deny.so\n"
+        )
+
+
 def test_raw_helpers_cover_service_runlevels_core_cleanup_and_chrony_nts():
     disabled = raw_service_disabled_cmd("cups")
     assert "[0-6]:on" in disabled

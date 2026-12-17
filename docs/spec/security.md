@@ -174,3 +174,8 @@
 | [SEC-213] | Report stale firewalld rules before removal | unit |
 | [SEC-214] | Ensure the rsyslog GnuTLS driver package is installed when TLS is enabled | unit |
 | [SEC-215] | Warn that SELinux could not be applied | unit |
+| [SEC-216] | Fail when SELinux could not be applied in live mode | unit |
+| [SEC-217] | Back up sshd configuration before applying changes | unit |
+| [SEC-218] | Restore sshd configuration after a failed SSH policy verification | unit |
+| [SEC-219] | Remove the temporary sshd configuration backup | unit |
+| [SEC-220] | Warn that the kernel audit rules remain locked after immutable mode is disabled | unit |

@@ -9,6 +9,7 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.security_firewall i
     ufw_stale_rules,
 )
 from ansible_collections.ppzxc.baseline.plugins.module_utils.security_hardening import (
+    audit_kernel_locked,
     audit_lock_drift,
     audit_probe_rules,
     sshd_apply_directives,
@@ -30,5 +31,6 @@ class FilterModule:
             "security_sshd_set_directives": sshd_apply_directives,
             "security_sshd_directive_names": sshd_directive_names,
             "security_audit_lock_drift": audit_lock_drift,
+            "security_audit_kernel_locked": audit_kernel_locked,
             "security_audit_probe_rules": audit_probe_rules,
         }

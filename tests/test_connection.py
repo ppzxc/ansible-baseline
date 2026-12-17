@@ -204,6 +204,10 @@ def test_play_resolves_the_connection_and_sweeps_stale_keys(tmp_path: Path) -> N
     old = tmp_path / "baseline-old.key"
     old.write_text("stale")
     os.utime(old, (1, 1))
+    old_run = tmp_path / "baseline-run-old"
+    old_run.mkdir()
+    (old_run / "baseline-host-a.key").write_text("stale")
+    os.utime(old_run, (1, 1))
     env = {
         **os.environ,
         "VAULT_ADDR": f"http://127.0.0.1:{server.server_port}",
@@ -228,3 +232,4 @@ def test_play_resolves_the_connection_and_sweeps_stale_keys(tmp_path: Path) -> N
     assert len(keys) == 1
     assert stat.S_IMODE(keys[0].stat().st_mode) == 0o600
     assert not (tmp_path / "baseline-old.key").exists()
+    assert not old_run.exists()

@@ -504,9 +504,17 @@ def pam_faillock_auth_text(
     unix_object = next((item for item in auth_objects if _PAM_UNIX_AUTH.search(item[1])), None)
     if unix_object is None:
         return text or ""
+    unix_line_index = unix_object[0]
+    if any(
+        re.match(r"^\s*@?include(?:\s|=)", line, re.IGNORECASE)
+        for line in lines[unix_line_index + 1 :]
+    ):
+        raise ValueError("cannot safely adjust pam_unix success jump across include/@include after pam_unix")
     unix_ord = auth_objects.index(unix_object)
     success_match = re.search(r"\bsuccess=(\d+)", unix_object[1])
-    original_n = int(success_match.group(1)) if success_match else 0
+    if success_match is None:
+        raise ValueError("pam_unix auth line has no success= jump to preserve")
+    original_n = int(success_match.group(1))
     target_ord = unix_ord + 1 + original_n
     target_object = auth_objects[target_ord] if target_ord < len(auth_objects) else None
 
@@ -521,24 +529,27 @@ def pam_faillock_auth_text(
     merged = clean[:clean_unix_ord] + [new_preauth, unix_object, new_authfail] + clean[clean_unix_ord + 1 :]
 
     if target_object is None:
-        target_new = None
-    elif _PAM_AUTHFAIL.search(target_object[1]):
-        target_new = new_authfail
-    elif _PAM_PREAUTH.search(target_object[1]):
-        target_new = new_preauth
+        removed_after_unix = sum(
+            1
+            for item in original
+            if item[0] > unix_line_index
+            and (_PAM_PREAUTH.search(item[1]) or _PAM_AUTHFAIL.search(item[1]))
+        )
+        new_n = max(0, original_n + 1 - removed_after_unix)
     else:
-        target_new = target_object
-    merged_auth = [item for item in merged if _pam_auth_line(item[1])]
-    merged_unix_ord = merged_auth.index(unix_object)
-    if target_new is None or target_new not in merged_auth:
-        new_n = max(0, len(merged_auth) - merged_unix_ord - 1)
-    else:
+        if _PAM_AUTHFAIL.search(target_object[1]):
+            target_new = new_authfail
+        elif _PAM_PREAUTH.search(target_object[1]):
+            target_new = new_preauth
+        else:
+            target_new = target_object
+        merged_auth = [item for item in merged if _pam_auth_line(item[1])]
+        merged_unix_ord = merged_auth.index(unix_object)
+        if target_new not in merged_auth:
+            raise ValueError("cannot determine the pam_unix success jump target")
         new_n = max(0, merged_auth.index(target_new) - merged_unix_ord - 1)
 
-    unix_line = unix_object[1]
-    if success_match:
-        unix_line = re.sub(r"(\bsuccess=)\d+", rf"\g<1>{new_n}", unix_line, count=1)
-        unix_object[1] = unix_line
+    unix_object[1] = re.sub(r"(\bsuccess=)\d+", rf"\g<1>{new_n}", unix_object[1], count=1)
     return "\n".join(item[1] for item in merged) + "\n"
 
 def preflight_issues(findings: Iterable[Mapping[str, Any]] | None, strict: bool = True) -> tuple[list[str], list[str]]:

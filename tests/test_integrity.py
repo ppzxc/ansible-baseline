@@ -85,6 +85,7 @@ def test_aide_is_installed_initialized_and_scheduled_idempotently() -> None:
     assert init["args"]["creates"] == "{{ _baseline_security_aide_db }}"
     init_shell = init["ansible.builtin.shell"]
     assert "aide --init" in init_shell and '-c "$config"' in init_shell
+    assert 'tmp_db="${db}.tmp"' in init_shell and 'mv -f "$tmp_db" "$db"' in init_shell
     from jinja2 import Environment
 
     env = Environment()

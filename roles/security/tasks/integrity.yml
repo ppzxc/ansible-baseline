@@ -148,22 +148,31 @@
       echo "AIDE initialization did not produce a new database" >&2
       exit 1
     fi
-    rm -f "$db"
+    tmp_db="${db}.tmp"
+    trap 'rm -f "$tmp_db"' EXIT
+    rm -f "$tmp_db"
     case "$db" in
       *.gz)
         case "$new" in
-          *.gz) mv "$new" "$db" ;;
-          *) gzip -c "$new" > "$db" && rm -f "$new" ;;
+          *.gz) cp -f "$new" "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+          *) gzip -c "$new" > "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
         esac
         ;;
       *)
         case "$new" in
-          *.gz) gzip -dc "$new" > "$db" && rm -f "$new" ;;
-          *) mv "$new" "$db" ;;
+          *.gz) gzip -dc "$new" > "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+          *) cp -f "$new" "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
         esac
         ;;
     esac
-    test -f "$db"
+    if [ ! -s "$tmp_db" ]; then
+      echo "AIDE database conversion failed" >&2
+      rm -f "$tmp_db"
+      exit 1
+    fi
+    mv -f "$tmp_db" "$db"
+    rm -f "$new"
+    test -s "$db"
   args:
     executable: /bin/sh
     creates: "{{ _baseline_security_aide_db }}"

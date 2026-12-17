@@ -644,3 +644,23 @@ controls:
     - CIS 1.6.1
     - NIST AC-3
     - STIG RHEL-09-431010
+  SEC-216:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431015
+  SEC-217:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-218:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-219:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-220:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275

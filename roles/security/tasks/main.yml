@@ -1,205 +1,298 @@
 ---
 # 1. SSH 하드닝
-- name: "[SEC-150] Find conflicting sshd_config.d drop-in files"
-  ansible.builtin.find:
-    paths: /etc/ssh/sshd_config.d
-    patterns: "*.conf"
-    file_type: file
-    contains: "(?i)^[ \\t]*({{ _baseline_security_sshd_managed_keys | join('|') }})[ \\t=]"
-  register: baseline_security_sshd_dropin_files
-  changed_when: false
-  when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
-  tags: [ssh]
-
-- name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in directives"
-  ansible.builtin.replace:
-    path: "{{ item.path }}"
-    regexp: >-
-      (?im)^[ \t]*(?:{{ _baseline_security_sshd_managed_keys | join('|') }})[ \t=].*\n?
-    replace: ""
-  loop: "{{ baseline_security_sshd_dropin_files.files | default([]) }}"
-  loop_control:
-    label: "{{ item.path }}"
-  when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
-  notify: Restart sshd
-  tags: [ssh]
-
-- name: "[SEC-001] Configure SSH hardening parameters"
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: "{{ item.regexp }}"
-    line: "{{ item.line }}"
-    state: present
-    insertbefore: "(?i)^\\s*Match\\s"
-    firstmatch: true
-    validate: "/usr/sbin/sshd -t -f %s"
-  loop: "{{ _baseline_security_ssh_directives }}"
-  loop_control:
-    label: "{{ item.regexp }}"
-  notify: Restart sshd
-  tags: [ssh]
-
-- name: "[SEC-151] Enforce the sshd_config permissions"
-  ansible.builtin.file:
-    path: /etc/ssh/sshd_config
-    owner: root
-    group: root
-    mode: "{{ _baseline_security_opt_ssh_config_mode }}"
-  tags: [ssh]
-
-- name: "[SEC-152] Find SSH host keys"
-  ansible.builtin.find:
-    paths: /etc/ssh
-    patterns: "ssh_host_*_key*"
-    file_type: file
-  register: baseline_security_ssh_host_keys
-  changed_when: false
-  tags: [ssh]
-
-- name: "[SEC-153] Enforce SSH host private key permissions"
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    owner: root
-    group: root
-    mode: "0600"
-  loop: "{{ baseline_security_ssh_host_keys.files | default([]) | rejectattr('path', 'search', '[.]pub$') | list }}"
-  loop_control:
-    label: "{{ item.path }}"
-  tags: [ssh]
-
-- name: "[SEC-154] Enforce SSH host public key permissions"
-  ansible.builtin.file:
-    path: "{{ item.path }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop: "{{ baseline_security_ssh_host_keys.files | default([]) | selectattr('path', 'search', '[.]pub$') | list }}"
-  loop_control:
-    label: "{{ item.path }}"
-  tags: [ssh]
-
-- name: "[SEC-157] Read the current system crypto policy (read-only)"
-  ansible.builtin.shell: |
-    if command -v update-crypto-policies >/dev/null 2>&1; then
-      update-crypto-policies --show
-    fi
-  args:
-    executable: /bin/sh
-  register: baseline_security_sshd_crypto_probe
-  changed_when: false
-  check_mode: false
-  when: ansible_facts['os_family'] == "RedHat"
-  tags: [ssh]
-
-- name: "[SEC-158] Set the system crypto policy for SSH"
-  ansible.builtin.command:
-    argv:
-      - update-crypto-policies
-      - --set
-      - "{{ _baseline_security_opt_ssh_crypto_policy }}"
-  changed_when: true
-  when:
-    - ansible_facts['os_family'] == "RedHat"
-    - _baseline_security_opt_ssh_crypto_policy | length > 0
-    - baseline_security_sshd_crypto_probe.stdout | default('') | trim | length > 0
-    - baseline_security_sshd_crypto_probe.stdout | default('') | trim != _baseline_security_opt_ssh_crypto_policy
-  tags: [ssh]
-
-- name: "[SEC-070] Validate the sshd source restriction list"
-  ansible.builtin.assert:
-    that:
-      - _baseline_security_opt_ssh_source_allowed is sequence
-      - _baseline_security_opt_ssh_source_allowed is not string
-      - _baseline_security_opt_ssh_source_allowed | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$') | list | length == 0
-    fail_msg: "baseline_security_ssh_source_allowed must be a list of IP or CIDR entries."
-    quiet: true
-  tags: [ssh]
-
-- name: Apply the sshd source restriction with a lockout guard
+- name: SSH hardening transaction
   tags: [ssh]
   block:
-    - name: "[SEC-071] Apply the sshd Match Address source restriction block"
-      ansible.builtin.blockinfile:
-        path: /etc/ssh/sshd_config
-        marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
-        block: "{{ lookup('ansible.builtin.template', 'sshd-source-restriction.conf.j2') }}"
-        state: "{{ 'present' if (_baseline_security_opt_ssh_source_allowed | length > 0) else 'absent' }}"
-        validate: "/usr/sbin/sshd -t -f %s"
-      notify: Restart sshd
+    - name: "[SEC-217] Back up sshd configuration before applying changes"
+      ansible.builtin.shell: |
+        set -eu
+        backup="$(mktemp -d /var/tmp/baseline-ssh-backup.XXXXXX)"
+        mkdir -p "$backup/etc/ssh"
+        cp -a /etc/ssh/sshd_config "$backup/etc/ssh/sshd_config"
+        if [ -d /etc/ssh/sshd_config.d ]; then
+          cp -a /etc/ssh/sshd_config.d "$backup/etc/ssh/sshd_config.d"
+        fi
+        printf '%s\n' "$backup"
+      register: baseline_security_ssh_backup
+      changed_when: false
+      when: not (ansible_check_mode | default(false))
+      tags: [ssh]
+    - name: "[SEC-150] Find conflicting sshd_config.d drop-in files"
+      ansible.builtin.find:
+        paths: /etc/ssh/sshd_config.d
+        patterns: "*.conf"
+        file_type: file
+        contains: "(?i)^[ \\t]*({{ _baseline_security_sshd_managed_keys | join('|') }})[ \\t=]"
+      register: baseline_security_sshd_dropin_files
+      changed_when: false
+      when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
+      tags: [ssh]
 
-    - name: "[SEC-072] Verify the connecting source is still allowed by sshd -T -C"
+    - name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in directives"
+      ansible.builtin.replace:
+        path: "{{ item.path }}"
+        regexp: >-
+          (?im)^[ \t]*(?:{{ _baseline_security_sshd_managed_keys | join('|') }})[ \t=].*\n?
+        replace: ""
+      loop: "{{ baseline_security_sshd_dropin_files.files | default([]) }}"
+      loop_control:
+        label: "{{ item.path }}"
+      when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
+      notify: Restart sshd
+      tags: [ssh]
+
+    - name: "[SEC-001] Configure SSH hardening parameters"
+      ansible.builtin.lineinfile:
+        path: /etc/ssh/sshd_config
+        regexp: "{{ item.regexp }}"
+        line: "{{ item.line }}"
+        state: present
+        insertbefore: "(?i)^\\s*Match\\s"
+        firstmatch: true
+        validate: "/usr/sbin/sshd -t -f %s"
+      loop: "{{ _baseline_security_ssh_directives }}"
+      loop_control:
+        label: "{{ item.regexp }}"
+      notify: Restart sshd
+      tags: [ssh]
+
+    - name: "[SEC-151] Enforce the sshd_config permissions"
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config
+        owner: root
+        group: root
+        mode: "{{ _baseline_security_opt_ssh_config_mode }}"
+      tags: [ssh]
+
+    - name: "[SEC-152] Find SSH host keys"
+      ansible.builtin.find:
+        paths: /etc/ssh
+        patterns: "ssh_host_*_key*"
+        file_type: file
+      register: baseline_security_ssh_host_keys
+      changed_when: false
+      tags: [ssh]
+
+    - name: "[SEC-153] Enforce SSH host private key permissions"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "0600"
+      loop: "{{ baseline_security_ssh_host_keys.files | default([]) | rejectattr('path', 'search', '[.]pub$') | list }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags: [ssh]
+
+    - name: "[SEC-154] Enforce SSH host public key permissions"
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ baseline_security_ssh_host_keys.files | default([]) | selectattr('path', 'search', '[.]pub$') | list }}"
+      loop_control:
+        label: "{{ item.path }}"
+      tags: [ssh]
+
+    - name: "[SEC-157] Read the current system crypto policy (read-only)"
+      ansible.builtin.shell: |
+        if command -v update-crypto-policies >/dev/null 2>&1; then
+          update-crypto-policies --show
+        fi
+      args:
+        executable: /bin/sh
+      register: baseline_security_sshd_crypto_probe
+      changed_when: false
+      check_mode: false
+      when: ansible_facts['os_family'] == "RedHat"
+      tags: [ssh]
+
+    - name: "[SEC-158] Set the system crypto policy for SSH"
       ansible.builtin.command:
         argv:
-          - /usr/sbin/sshd
-          - -T
-          - -C
-          - "addr={{ _baseline_security_opt_ssh_source_guard_addr }},user=root,host=guard"
-      register: baseline_security_ssh_guard
-      changed_when: false
-      failed_when: "'denyusers *' in (baseline_security_ssh_guard.stdout_lines | map('trim') | map('lower') | list)"
+          - update-crypto-policies
+          - --set
+          - "{{ _baseline_security_opt_ssh_crypto_policy }}"
+      changed_when: true
       when:
-        - _baseline_security_opt_ssh_source_allowed | length > 0
-        - _baseline_security_opt_ssh_source_guard_addr | length > 0
+        - ansible_facts['os_family'] == "RedHat"
+        - _baseline_security_opt_ssh_crypto_policy | length > 0
+        - baseline_security_sshd_crypto_probe.stdout | default('') | trim | length > 0
+        - baseline_security_sshd_crypto_probe.stdout | default('') | trim != _baseline_security_opt_ssh_crypto_policy
+      tags: [ssh]
+
+    - name: "[SEC-070] Validate the sshd source restriction list"
+      ansible.builtin.assert:
+        that:
+          - _baseline_security_opt_ssh_source_allowed is sequence
+          - _baseline_security_opt_ssh_source_allowed is not string
+          - _baseline_security_opt_ssh_source_allowed | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$') | list | length == 0
+        fail_msg: "baseline_security_ssh_source_allowed must be a list of IP or CIDR entries."
+        quiet: true
+      tags: [ssh]
+
+    - name: Apply the sshd source restriction with a lockout guard
+      tags: [ssh]
+      block:
+        - name: "[SEC-071] Apply the sshd Match Address source restriction block"
+          ansible.builtin.blockinfile:
+            path: /etc/ssh/sshd_config
+            marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
+            block: "{{ lookup('ansible.builtin.template', 'sshd-source-restriction.conf.j2') }}"
+            state: "{{ 'present' if (_baseline_security_opt_ssh_source_allowed | length > 0) else 'absent' }}"
+            validate: "/usr/sbin/sshd -t -f %s"
+          notify: Restart sshd
+
+        - name: "[SEC-072] Verify the connecting source is still allowed by sshd -T -C"
+          ansible.builtin.command:
+            argv:
+              - /usr/sbin/sshd
+              - -T
+              - -C
+              - "addr={{ _baseline_security_opt_ssh_source_guard_addr }},user=root,host=guard"
+          register: baseline_security_ssh_guard
+          changed_when: false
+          failed_when: "'denyusers *' in (baseline_security_ssh_guard.stdout_lines | map('trim') | map('lower') | list)"
+          when:
+            - _baseline_security_opt_ssh_source_allowed | length > 0
+            - _baseline_security_opt_ssh_source_guard_addr | length > 0
+      rescue:
+        - name: "[SEC-073] Remove the sshd source restriction block after a failed guard"
+          ansible.builtin.blockinfile:
+            path: /etc/ssh/sshd_config
+            marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
+            state: absent
+            validate: "/usr/sbin/sshd -t -f %s"
+
+        - name: "[SEC-074] Abort because the sshd source restriction would lock out this connection"
+          ansible.builtin.fail:
+            msg: >-
+              The sshd source restriction was rolled back: the connecting source is not allowed (or sshd rejected the config).
+              Fix baseline_security_ssh_source_allowed and apply again.
+
+    - name: "[SEC-155] Read the effective sshd configuration (read-only)"
+      ansible.builtin.shell: |
+        set -euo pipefail
+        /usr/sbin/sshd -T
+        printf '\n__BASELINE_SSHD_DEFAULTS__\n'
+        tmp=$(mktemp)
+        trap 'rm -f "$tmp"' EXIT
+        grep -Ev \
+          -e '^[[:space:]]*Ciphers[[:space:]]' -e '^[[:space:]]*Ciphers=' \
+          -e '^[[:space:]]*MACs[[:space:]]' -e '^[[:space:]]*MACs=' \
+          -e '^[[:space:]]*KexAlgorithms[[:space:]]' -e '^[[:space:]]*KexAlgorithms=' \
+          -e '^[[:space:]]*HostKeyAlgorithms[[:space:]]' -e '^[[:space:]]*HostKeyAlgorithms=' \
+          -e '^[[:space:]]*PubkeyAcceptedAlgorithms[[:space:]]' -e '^[[:space:]]*PubkeyAcceptedAlgorithms=' \
+          /etc/ssh/sshd_config > "$tmp" || true
+        /usr/sbin/sshd -T -f "$tmp" 2>/dev/null || true
+        printf '\n__BASELINE_SSHD_CONFIG_FILES__\n'
+        {{ ansible_python_interpreter | default('python3') }} - <<'PY'
+        import glob
+        import os
+        import re
+
+        FILE_MARKER = "__BASELINE_SSHD_FILE__"
+        PARENT_MARKER = "__BASELINE_SSHD_PARENT_MATCH__"
+        entries = []
+        visited = set()
+
+
+        def walk(path, parent_match):
+            norm = os.path.abspath(path)
+            key = (norm, parent_match)
+            if key in visited or not os.path.isfile(norm):
+                return
+            visited.add(key)
+            try:
+                with open(norm, encoding="utf-8", errors="replace") as handle:
+                    lines = handle.read().splitlines()
+            except OSError:
+                return
+            entries.append((norm, parent_match, lines))
+            current = parent_match
+            for raw in lines:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if re.match(r"(?i)^Match(?:\s|$)", line):
+                    current = line
+                    continue
+                match = re.match(r"(?i)^Include(?:\s+|=)(.*)$", line)
+                if match:
+                    for pattern in match.group(1).split():
+                        candidate = pattern if os.path.isabs(pattern) else os.path.join("/etc/ssh", pattern)
+                        for child in sorted(glob.glob(candidate)):
+                            walk(child, current)
+
+
+        walk("/etc/ssh/sshd_config", "")
+        for path in sorted(glob.glob("/etc/ssh/sshd_config.d/*.conf")):
+            if not any(item[0] == os.path.abspath(path) for item in entries):
+                walk(path, "")
+        for path, parent, lines in entries:
+            print(f"{FILE_MARKER} {path}")
+            print(f"{PARENT_MARKER} {parent}")
+            for line in lines:
+                print(line)
+        PY
+      args:
+        executable: /bin/bash
+      register: baseline_security_sshd_effective
+      changed_when: false
+      check_mode: false
+      tags: [ssh]
+
+    - name: "[SEC-156] Verify the effective sshd configuration matches the expected policy"
+      ansible.builtin.assert:
+        that:
+          - >-
+            (baseline_security_sshd_effective.stdout | default('')
+            | security_sshd_effective_drift(_baseline_security_ssh_directives)) | length == 0
+          - >-
+            (baseline_security_sshd_effective.stdout | default('')
+            | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives)) | length == 0
+        fail_msg: >-
+          유효 sshd 설정이 기대 정책과 다르거나 Match 블록의 인증 지시어를 전역 정책으로 검증할 수 없습니다:
+          {{ ((baseline_security_sshd_effective.stdout | default('')
+              | security_sshd_effective_drift(_baseline_security_ssh_directives))
+             + (baseline_security_sshd_effective.stdout | default('')
+              | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives))) | join('; ') }}
+        quiet: true
+      when: not (ansible_check_mode | default(false))
+      tags: [ssh]
+
   rescue:
-    - name: "[SEC-073] Remove the sshd source restriction block after a failed guard"
-      ansible.builtin.blockinfile:
-        path: /etc/ssh/sshd_config
-        marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
+    - name: "[SEC-218] Restore sshd configuration after a failed SSH policy verification"
+      ansible.builtin.shell: |
+        set -eu
+        backup="{{ baseline_security_ssh_backup.stdout | default('') | trim }}"
+        if [ -n "$backup" ] && [ -d "$backup" ]; then
+          rm -rf /etc/ssh/sshd_config.d
+          if [ -d "$backup/etc/ssh/sshd_config.d" ]; then
+            cp -a "$backup/etc/ssh/sshd_config.d" /etc/ssh/sshd_config.d
+          fi
+          cp -a "$backup/etc/ssh/sshd_config" /etc/ssh/sshd_config
+          rm -rf "$backup"
+          echo "SSH configuration restored after failed verification" >&2
+        fi
+        exit 1
+      args:
+        executable: /bin/sh
+      changed_when: false
+      check_mode: false
+      tags: [ssh]
+  always:
+    - name: "[SEC-219] Remove the temporary sshd configuration backup"
+      ansible.builtin.file:
+        path: "{{ baseline_security_ssh_backup.stdout | default('') | trim }}"
         state: absent
-        validate: "/usr/sbin/sshd -t -f %s"
-
-    - name: "[SEC-074] Abort because the sshd source restriction would lock out this connection"
-      ansible.builtin.fail:
-        msg: >-
-          The sshd source restriction was rolled back: the connecting source is not allowed (or sshd rejected the config).
-          Fix baseline_security_ssh_source_allowed and apply again.
-
-- name: "[SEC-155] Read the effective sshd configuration (read-only)"
-  ansible.builtin.shell: |
-    set -eu
-    /usr/sbin/sshd -T
-    printf '\n__BASELINE_SSHD_DEFAULTS__\n'
-    tmp=$(mktemp)
-    trap 'rm -f "$tmp"' EXIT
-    grep -Ev \
-      -e '^[[:space:]]*Ciphers[[:space:]]' -e '^[[:space:]]*Ciphers=' \
-      -e '^[[:space:]]*MACs[[:space:]]' -e '^[[:space:]]*MACs=' \
-      -e '^[[:space:]]*KexAlgorithms[[:space:]]' -e '^[[:space:]]*KexAlgorithms=' \
-      -e '^[[:space:]]*HostKeyAlgorithms[[:space:]]' -e '^[[:space:]]*HostKeyAlgorithms=' \
-      -e '^[[:space:]]*PubkeyAcceptedAlgorithms[[:space:]]' -e '^[[:space:]]*PubkeyAcceptedAlgorithms=' \
-      /etc/ssh/sshd_config > "$tmp" || true
-    /usr/sbin/sshd -T -f "$tmp" 2>/dev/null || true
-    printf '\n__BASELINE_SSHD_CONFIG_FILES__\n'
-    for f in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do
-      [ -f "$f" ] || continue
-      printf '__BASELINE_SSHD_FILE__ %s\n' "$f"
-      cat "$f"
-    done
-  args:
-    executable: /bin/sh
-  register: baseline_security_sshd_effective
-  changed_when: false
-  check_mode: false
-  tags: [ssh]
-
-- name: "[SEC-156] Verify the effective sshd configuration matches the expected policy"
-  ansible.builtin.assert:
-    that:
-      - >-
-        (baseline_security_sshd_effective.stdout | default('')
-        | security_sshd_effective_drift(_baseline_security_ssh_directives)) | length == 0
-      - >-
-        (baseline_security_sshd_effective.stdout | default('')
-        | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives)) | length == 0
-    fail_msg: >-
-      유효 sshd 설정이 기대 정책과 다르거나 Match 블록의 인증 지시어를 전역 정책으로 검증할 수 없습니다:
-      {{ ((baseline_security_sshd_effective.stdout | default('')
-          | security_sshd_effective_drift(_baseline_security_ssh_directives))
-         + (baseline_security_sshd_effective.stdout | default('')
-          | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives))) | join('; ') }}
-    quiet: true
-  when: not (ansible_check_mode | default(false))
-  tags: [ssh]
+      when:
+        - not (ansible_check_mode | default(false))
+        - baseline_security_ssh_backup is defined
+        - (baseline_security_ssh_backup.stdout | default('') | trim) | length > 0
+      changed_when: false
+      tags: [ssh]
 
 # 2. 방화벽. firewall_unmanaged 그룹은 건드리지 않는다.
 - name: "[SEC-051] Apply the firewall unless the host is in firewall_unmanaged"
@@ -468,32 +561,37 @@
             # and retry the reload on the next run.
             if [ "$changed" -eq 0 ]; then
               runtime_drift=0
-              if ! firewall-cmd --get-policies | tr ' ' '\n' | grep -qx docker-to-ext; then
+              runtime_policy_present=0
+              if firewall-cmd --get-policies | tr ' ' '\n' | grep -qx docker-to-ext; then
+                runtime_policy_present=1
+              else
                 runtime_drift=1
               fi
               if firewall-cmd --get-policies | tr ' ' '\n' | grep -qx docker-to-drop; then
                 runtime_drift=1
               fi
-              if ! firewall-cmd --policy=docker-to-ext --query-ingress-zone=docker >/dev/null 2>&1; then
-                runtime_drift=1
-              fi
-              if ! firewall-cmd --policy=docker-to-ext --query-egress-zone={{ _baseline_security_opt_firewall_interface_zone }} >/dev/null 2>&1; then
-                runtime_drift=1
-              fi
-              runtime_policy="$(firewall-cmd --policy=docker-to-ext --list-all 2>/dev/null)" || {
-                echo "firewall-cmd --policy=docker-to-ext --list-all failed" >&2
-                exit 1
-              }
-              runtime_target="$(printf '%s\n' "$runtime_policy" | awk -F': *' '/^[[:space:]]*target:/ {print $2; exit}')"
-              if [ -z "$runtime_target" ]; then
-                echo "firewall-cmd --policy=docker-to-ext --list-all returned no target" >&2
-                exit 1
-              fi
-              if [ "$runtime_target" != "ACCEPT" ]; then
-                runtime_drift=1
-              fi
-              if ! firewall-cmd --policy=docker-to-ext --query-masquerade >/dev/null 2>&1; then
-                runtime_drift=1
+              if [ "$runtime_policy_present" -eq 1 ]; then
+                if ! firewall-cmd --policy=docker-to-ext --query-ingress-zone=docker >/dev/null 2>&1; then
+                  runtime_drift=1
+                fi
+                if ! firewall-cmd --policy=docker-to-ext --query-egress-zone={{ _baseline_security_opt_firewall_interface_zone }} >/dev/null 2>&1; then
+                  runtime_drift=1
+                fi
+                runtime_policy="$(firewall-cmd --policy=docker-to-ext --list-all 2>/dev/null)" || {
+                  echo "firewall-cmd --policy=docker-to-ext --list-all failed" >&2
+                  exit 1
+                }
+                runtime_target="$(printf '%s\n' "$runtime_policy" | awk -F': *' '/^[[:space:]]*target:/ {print $2; exit}')"
+                if [ -z "$runtime_target" ]; then
+                  echo "firewall-cmd --policy=docker-to-ext --list-all returned no target" >&2
+                  exit 1
+                fi
+                if [ "$runtime_target" != "ACCEPT" ]; then
+                  runtime_drift=1
+                fi
+                if ! firewall-cmd --policy=docker-to-ext --query-masquerade >/dev/null 2>&1; then
+                  runtime_drift=1
+                fi
               fi
               if firewall-cmd --zone=docker --query-masquerade >/dev/null 2>&1; then
                 runtime_drift=1
@@ -730,9 +828,22 @@
     state: "{{ _baseline_security_opt_selinux_mode }}"
   register: baseline_security_selinux_result
   when: ansible_facts['os_family'] == "RedHat"
-  failed_when: baseline_security_selinux_result is failed and (_baseline_security_opt_live | bool) and not (ansible_check_mode | default(false))
+  ignore_errors: true
   # 컨테이너에는 SELinux 커널 서브시스템이 없어 모듈이 매번 changed를 낸다. molecule은 멱등 검사에만
   # molecule-idempotence-notest 태그를 건너뛰므로 실제 적용은 그대로다.
+  tags: molecule-idempotence-notest
+
+- name: "[SEC-216] Fail when SELinux could not be applied in live mode"
+  ansible.builtin.fail:
+    msg: >-
+      SELinux policy could not be applied on {{ inventory_hostname }} in live mode.
+      Check the ansible.posix.selinux result and kernel SELinux support before retrying.
+  when:
+    - ansible_facts['os_family'] == "RedHat"
+    - baseline_security_selinux_result is defined
+    - baseline_security_selinux_result is failed
+    - _baseline_security_opt_live | bool
+    - not (ansible_check_mode | default(false))
   tags: molecule-idempotence-notest
 
 - name: "[SEC-215] Warn that SELinux could not be applied"
@@ -1143,6 +1254,7 @@
           notifempty
           compress
           delaycompress
+          copytruncate
       }
     dest: /etc/logrotate.d/baseline-audit
     owner: root

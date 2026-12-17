@@ -6,8 +6,8 @@
 
 | 검사 | 결과 |
 | --- | --- |
-| `uv run pytest -q` | 472 passed |
-| `uv run python scripts/validate_specs.py` | 명세 298개(unit 174, molecule 124), 1:1 검증 통과 |
+| `uv run pytest -q` | 473 passed |
+| `uv run python scripts/validate_specs.py` | 명세 303개(unit 179, molecule 124), 1:1 검증 통과 |
 | `uv run python scripts/check_public_repo.py` | 통과 |
 | `uv run ansible-lint` | 0 failure, 0 warning (production profile) |
 | `uv run molecule test -s default` | 통과(syntax, converge, idempotence) |

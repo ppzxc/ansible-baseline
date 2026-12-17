@@ -277,6 +277,13 @@ def test_sshd_algorithm_expressions_and_repeated_allowgroups_compare_semanticall
     missing_defaults = "ciphers aes256-cbc\n"
     drift = sshd_effective_drift(missing_defaults, [{"regexp": "^#?Ciphers", "line": "Ciphers +aes256-cbc"}])
     assert drift and "cannot be verified" in drift[0]
+    preserved = (
+        "ciphers aes192-ctr,aes256-ctr,aes128-ctr\n__BASELINE_SSHD_DEFAULTS__\n"
+        "ciphers aes192-ctr,aes256-ctr,aes128-ctr\n"
+    )
+    assert sshd_effective_drift(
+        preserved, [{"regexp": "^#?Ciphers", "line": "Ciphers +aes256-ctr"}]
+    ) == []
     assert sshd_effective_drift(output.replace("aes256-ctr,aes192-ctr", "aes256-ctr,aes128-cbc,aes192-ctr"), directives)
     assert sshd_effective_drift(
         output.replace("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256"), directives
@@ -306,6 +313,21 @@ def test_sshd_match_auth_overrides_are_reported_against_global_policy() -> None:
     assert not any("pubkeyauthentication yes" in item for item in lowered)
     assert not any("denyusers" in item for item in lowered)
     assert not any("passwordauthentication no" in item for item in lowered)
+    equality = "\n".join(
+        [
+            "passwordauthentication no",
+            "__BASELINE_SSHD_CONFIG_FILES__",
+            "__BASELINE_SSHD_FILE__ /etc/ssh/sshd_config",
+            "Match User ops",
+            " Include /etc/ssh/site.conf",
+            "__BASELINE_SSHD_FILE__ /etc/ssh/site.conf",
+            "__BASELINE_SSHD_PARENT_MATCH__ Match User ops",
+            "PasswordAuthentication=yes",
+        ]
+    )
+    assert any("passwordauthentication yes" in item.lower() for item in sshd_match_auth_conflicts(equality))
+    safe = equality.replace("PasswordAuthentication=yes", "PasswordAuthentication=no")
+    assert sshd_match_auth_conflicts(safe) == []
 
 
 def test_sshd_apply_directives_inserts_new_globals_before_match_blocks() -> None:
@@ -332,6 +354,9 @@ def test_ssh_tasks_manage_dropins_permissions_crypto_and_effective_validation() 
     dropin_edit = _task("SEC-001-DROPIN")["ansible.builtin.replace"]
     assert "_baseline_security_sshd_managed_keys" in str(dropin_edit["regexp"])
     assert dropin_edit["replace"] == ""
+    assert "sshd_config" in str(_task("SEC-217"))
+    assert "restored" in str(_task("SEC-218"))
+    assert _task("SEC-219")["ansible.builtin.file"]["state"] == "absent"
     mode = _task("SEC-151")["ansible.builtin.file"]["mode"]
     assert "_baseline_security_opt_ssh_config_mode" in mode
     assert _task("SEC-153")["ansible.builtin.file"]["mode"] == "0600"
@@ -515,6 +540,7 @@ def test_firewall_policy_defaults_tasks_and_shell_reporting() -> None:
     docker_shell = str(_task("SEC-018")["ansible.builtin.shell"])
     assert "runtime_drift" in docker_shell and "--get-policies | tr" in docker_shell
     assert "--policy=docker-to-ext --list-all" in docker_shell
+    assert "runtime_policy_present" in docker_shell
     assert "returned no target" in docker_shell
     assert "firewall-cmd --policy=docker-to-ext --get-target" not in docker_shell
     assert "--permanent --policy=docker-to-ext --get-target" in docker_shell
@@ -561,6 +587,7 @@ def test_mac_defaults_validate_modes_and_document_selinux_deviation() -> None:
     validate = _task("SEC-180")["ansible.builtin.assert"]["that"]
     assert any("_baseline_security_opt_selinux_mode" in str(item) for item in validate)
     assert any("_baseline_security_opt_apparmor_mode" in str(item) for item in validate)
+    assert _task("SEC-216")["ansible.builtin.fail"]
     assert "enforce" in str(_task("SEC-185")["ansible.builtin.shell"])
     assert "aa-status" in str(_task("SEC-187")["ansible.builtin.shell"])
     assert "AppArmor kernel interface is not available" in str(_task("SEC-182")["ansible.builtin.debug"]["msg"])
@@ -678,6 +705,7 @@ def test_logging_permissions_and_logrotate_tasks_cover_required_paths() -> None:
     assert _task("SEC-195")["ansible.builtin.copy"]["dest"] == "/etc/logrotate.d/baseline-audit"
     logrotate = str(_task("SEC-195")["ansible.builtin.copy"]["content"])
     assert "/var/log/audit/audit.log " in logrotate
+    assert "copytruncate" in logrotate
     assert "*.log*" not in logrotate
     assert _task("SEC-197")["ansible.builtin.assert"]
     assert "logging" in _task("SEC-053")["tags"]
@@ -753,6 +781,7 @@ def test_audit_probe_separates_kernel_lock_state_from_rule_list() -> None:
     assert audit_lock_drift(probe, False) is False
     locked = probe.replace("enabled 1", "enabled 2")
     assert audit_lock_drift(locked, True) is False
+    assert _task("SEC-220")["ansible.builtin.debug"]
     probe_cmd = str(VARS["_baseline_security_audit_loaded_probe_cmd"])
     assert "__BASELINE_AUDIT_STATE__" in probe_cmd
     assert "auditctl -s" in probe_cmd

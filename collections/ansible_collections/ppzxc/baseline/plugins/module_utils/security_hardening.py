@@ -74,9 +74,8 @@ def _expand_algorithm_expression(expected: str, base_items: list[str]) -> list[s
     if modifier == "+":
         out = list(base_items)
         for pattern in patterns:
-            if pattern in out:
-                out.remove(pattern)
-            out.append(pattern)
+            if pattern not in out:
+                out.append(pattern)
         return out
     out: list[str] = []
     for pattern in patterns:
@@ -146,6 +145,7 @@ def parse_sshd_effective(output: str) -> dict[str, str]:
 SSHD_DEFAULTS_MARKER = "__BASELINE_SSHD_DEFAULTS__"
 SSHD_CONFIG_FILES_MARKER = "__BASELINE_SSHD_CONFIG_FILES__"
 SSHD_CONFIG_FILE_MARKER = "__BASELINE_SSHD_FILE__"
+SSHD_PARENT_MATCH_MARKER = "__BASELINE_SSHD_PARENT_MATCH__"
 SSHD_MATCH_AUTH_KEYS = {
     "passwordauthentication",
     "pubkeyauthentication",
@@ -207,18 +207,27 @@ def sshd_match_auth_conflicts(output: str, directives: list[dict] | None = None)
     """
     actual_text, _defaults, files_text = _split_sshd_probe_output(output)
     effective = parse_sshd_effective(actual_text)
-    files: dict[str, list[str]] = {}
-    current: str | None = None
+    entries: list[tuple[str, str, list[str]]] = []
+    current_path: str | None = None
+    current_parent = ""
+    current_lines: list[str] = []
     for line in files_text.splitlines():
         if line.startswith(SSHD_CONFIG_FILE_MARKER + " "):
-            current = line[len(SSHD_CONFIG_FILE_MARKER) + 1 :].strip()
-            files[current] = []
-        elif current is not None:
-            files[current].append(line)
+            if current_path is not None:
+                entries.append((current_path, current_parent, current_lines))
+            current_path = line[len(SSHD_CONFIG_FILE_MARKER) + 1 :].strip()
+            current_parent = ""
+            current_lines = []
+        elif line.startswith(SSHD_PARENT_MATCH_MARKER + " "):
+            current_parent = line[len(SSHD_PARENT_MATCH_MARKER) + 1 :].strip()
+        elif current_path is not None:
+            current_lines.append(line)
+    if current_path is not None:
+        entries.append((current_path, current_parent, current_lines))
     conflicts: list[str] = []
-    for path, lines in files.items():
-        in_match = False
-        match_header = ""
+    for path, parent_match, lines in entries:
+        in_match = bool(parent_match)
+        match_header = parent_match
         for raw in lines:
             line = raw.strip()
             if not line or line.startswith("#"):
@@ -229,7 +238,7 @@ def sshd_match_auth_conflicts(output: str, directives: list[dict] | None = None)
                 continue
             if not in_match:
                 continue
-            parts = line.split(None, 1)
+            parts = re.split(r"\s*=\s*|\s+", line, maxsplit=1)
             key = parts[0].lower()
             if key not in SSHD_MATCH_AUTH_KEYS:
                 continue
@@ -298,3 +307,8 @@ def audit_lock_drift(output: str, immutable) -> bool:
     if not truthy(immutable):
         return False
     return audit_kernel_enabled(output) != "2"
+
+
+def audit_kernel_locked(output: str) -> bool:
+    """True when the kernel audit state is still locked (-e 2)."""
+    return audit_kernel_enabled(output) == "2"

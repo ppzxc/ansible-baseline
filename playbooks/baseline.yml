@@ -116,6 +116,7 @@
           ansible.builtin.find:
             paths: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}"
             patterns: ['baseline-*.key', 'baseline-run-*']
+            file_type: any
             age: 12h
           register: baseline_stale_keys
           check_mode: false
