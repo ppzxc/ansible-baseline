@@ -64,7 +64,7 @@
 
 ### B04 패키지·서비스 최소화·작업 스케줄러
 
-- 현재: `wget`, `git`, `vim`, `net-tools`, `chrony`, `jq`, `ca-certificates`, `tar`, `gzip`, `sudo`를 기본 설치한다. 불필요·취약 패키지 제거, 불필요 서비스 비활성화, cron/at 접근 제한은 없다.
+- 현재: `wget`, `git`, `vim`, `ripgrep`, `bat`, `net-tools`, `chrony`, `jq`, `ca-certificates`, `tar`, `gzip`, `sudo`를 기본 설치한다. 불필요·취약 패키지 제거, 불필요 서비스 비활성화, cron/at 접근 제한은 없다.
 - 부족: 역할별 패키지 최소화, telnet/rsh/tftp/ypbind/xinetd 등 레거시 서비스 제거, 불필요 systemd 서비스 비활성화(cups, avahi, bluetooth 등), `/etc/cron.allow`/`at.deny`와 cron 파일 권한, `rpm -Va`/`debsums` 같은 패키지 무결성 검증.
 - 참고: 현재 패키지 목록은 "공통 운영 도구"에 가깝다. 서버 역할별 프로필로 분리할지, 공통 도구를 유지할지 정책 결정이 필요하다.
 
