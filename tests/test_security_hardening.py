@@ -749,6 +749,7 @@ def test_auditd_required_config_policy_and_immutable_option() -> None:
     assert _task("SEC-207")["ansible.builtin.debug"]["msg"]
     reload_handler = next(item for item in HANDLERS if item["name"] == "Reload auditd")
     assert "_baseline_security_opt_auditd_required" in str(reload_handler["failed_when"])
+    assert "kill -HUP" in reload_handler["ansible.builtin.shell"]
 
 
 NEW_SPEC_IDS = (

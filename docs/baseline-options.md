@@ -106,7 +106,7 @@ baseline:
 
 | 옵션 | 기본값/허용값 | 해석 | 상태 | 메모 |
 | --- | --- | --- | --- | --- |
-| `baseline_common_packages` | 현재 목록(wget, git, vim, net-tools, chrony, jq, ca-certificates, tar, gzip, sudo) | `E` | 기존 | OpenBao 공통 문서에서 운영 값 관리 |
+| `baseline_common_packages` | 현재 목록(wget, git, vim, ripgrep, bat, net-tools, chrony, jq, ca-certificates, tar, gzip, sudo) | `E` | 기존 | OpenBao 공통 문서에서 운영 값 관리. ripgrep(`rg`)·bat은 Rocky/RHEL에서 EPEL 저장소 필요 |
 | `baseline_common_package_state` | `present`/`latest` | `E` | 신규 | provision 재현성 vs 패치 정책 분리 |
 | `baseline_common_repo_gpgcheck` | `true` | `E` | 신규 | 저장소 메타데이터 서명 검증 강제 |
 | `baseline_common_security_updates_enabled` | `true` | `E` | 신규 | unattended-upgrades/dnf-automatic 또는 패치 핸드오프 |

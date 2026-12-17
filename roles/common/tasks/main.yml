@@ -136,12 +136,27 @@
         label: "{{ item.option }}"
       when: ansible_facts['os_family'] == "RedHat"
 
+    - name: Find the dnf-automatic timer unit (RedHat, read-only)
+      ansible.builtin.find:
+        paths:
+          - /etc/systemd/system
+          - /usr/lib/systemd/system
+          - /lib/systemd/system
+        patterns: dnf-automatic.timer
+        file_type: any
+      register: _baseline_common_dnf_automatic_timer_unit
+      changed_when: false
+      when: ansible_facts['os_family'] == "RedHat"
+
     - name: Enable the dnf-automatic timer (RedHat)
       ansible.builtin.service:
         name: dnf-automatic.timer
         state: "{{ 'started' if _baseline_common_options.get('baseline_common_live', baseline_common_live) | bool else omit }}"
         enabled: true
-      when: ansible_facts['os_family'] == "RedHat"
+      when:
+        - ansible_facts['os_family'] == "RedHat"
+        # --check에서는 패키지 설치를 건너뛰므로 없는 유닛을 찾다가 실패하지 않는다.
+        - not (ansible_check_mode | default(false)) or (_baseline_common_dnf_automatic_timer_unit.matched | default(0)) > 0
 
 - name: "[COMMON-071] Configure automatic security updates (Debian)"
   when:
@@ -176,11 +191,27 @@
         group: root
         mode: "0644"
 
+    - name: Find the unattended-upgrades service unit (Debian, read-only)
+      ansible.builtin.find:
+        paths:
+          - /etc/systemd/system
+          - /usr/lib/systemd/system
+          - /lib/systemd/system
+          - /etc/init.d
+        patterns:
+          - unattended-upgrades.service
+          - unattended-upgrades
+        file_type: any
+      register: _baseline_common_unattended_upgrades_unit
+      changed_when: false
+
     - name: Enable unattended-upgrades (Debian)
       ansible.builtin.service:
         name: unattended-upgrades
         state: "{{ 'started' if _baseline_common_options.get('baseline_common_live', baseline_common_live) | bool else omit }}"
         enabled: true
+      # --check에서는 패키지 설치를 건너뛰므로 없는 서비스를 찾다가 실패하지 않는다.
+      when: not (ansible_check_mode | default(false)) or (_baseline_common_unattended_upgrades_unit.matched | default(0)) > 0
 
 - name: "[COMMON-008] Configure chrony time servers"
   ansible.builtin.template:
