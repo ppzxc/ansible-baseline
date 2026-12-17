@@ -1,5 +1,5 @@
 # Managed by Ansible - baseline remote rsyslog forwarding.
-{% if ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_tls', baseline_security_rsyslog_remote_tls)) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_tls', baseline_security_rsyslog_remote_tls)) | bool %}
 $DefaultNetstreamDriver gtls
 $DefaultNetstreamDriverCAFile {{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_ca_cert', baseline_security_rsyslog_remote_ca_cert)) }}
 {% if ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_client_cert', baseline_security_rsyslog_remote_client_cert)) | length > 0 %}

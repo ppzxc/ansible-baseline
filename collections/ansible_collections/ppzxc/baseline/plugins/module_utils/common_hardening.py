@@ -483,44 +483,63 @@ _PAM_AUTHFAIL = re.compile(r"^\s*auth\s+\[default=die\]\s+pam_faillock\.so\s+aut
 _PAM_UNIX_AUTH = re.compile(r"^\s*auth\s+.*pam_unix\.so\b")
 
 
+def _pam_auth_line(line: str) -> bool:
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return False
+    token = stripped.split(None, 1)[0]
+    return (token[1:] if token.startswith("-") else token) == "auth"
+
+
 def pam_faillock_auth_text(
     text: str | None,
     preauth_line: str = "auth required pam_faillock.so preauth",
     authfail_line: str = "auth [default=die] pam_faillock.so authfail",
 ) -> str:
     """Debian common-auth에 faillock preauth/authfail을 넣고 pam_unix 성공 점프를 보정한다."""
-    lines = (text or "").replace("\r", "").splitlines()
-    orig_unix = next(
-        (index for index, line in enumerate(lines) if _PAM_UNIX_AUTH.search(line) and not line.lstrip().startswith("#")),
-        None,
-    )
-    if orig_unix is None:
+    raw = (text or "").replace("\r", "")
+    lines = raw.splitlines()
+    original = [[index, line] for index, line in enumerate(lines)]
+    auth_objects = [item for item in original if _pam_auth_line(item[1])]
+    unix_object = next((item for item in auth_objects if _PAM_UNIX_AUTH.search(item[1])), None)
+    if unix_object is None:
         return text or ""
-    already_after = (
-        orig_unix + 1 < len(lines) and bool(_PAM_AUTHFAIL.search(lines[orig_unix + 1]))
-    )
-    clean = [line for line in lines if not _PAM_PREAUTH.search(line) and not _PAM_AUTHFAIL.search(line)]
-    unix_index = next(
-        index for index, line in enumerate(clean) if _PAM_UNIX_AUTH.search(line) and not line.lstrip().startswith("#")
-    )
-    unix_line = clean[unix_index]
+    unix_ord = auth_objects.index(unix_object)
+    success_match = re.search(r"\bsuccess=(\d+)", unix_object[1])
+    original_n = int(success_match.group(1)) if success_match else 0
+    target_ord = unix_ord + 1 + original_n
+    target_object = auth_objects[target_ord] if target_ord < len(auth_objects) else None
 
-    def _bump(match: re.Match[str]) -> str:
-        value = int(match.group(2))
-        if already_after:
-            new_value = 2 if value == 1 else value
-        else:
-            new_value = value + 1
-        return f"{match.group(1)}{new_value}"
+    clean = [
+        item
+        for item in original
+        if not _PAM_PREAUTH.search(item[1]) and not _PAM_AUTHFAIL.search(item[1])
+    ]
+    clean_unix_ord = clean.index(unix_object)
+    new_preauth = [-1, preauth_line]
+    new_authfail = [-2, authfail_line]
+    merged = clean[:clean_unix_ord] + [new_preauth, unix_object, new_authfail] + clean[clean_unix_ord + 1 :]
 
-    unix_line = re.sub(r"(\bsuccess=)(\d+)", _bump, unix_line, count=1)
-    merged = (
-        clean[:unix_index]
-        + [preauth_line, unix_line, authfail_line]
-        + clean[unix_index + 1 :]
-    )
-    return "\n".join(merged) + "\n"
+    if target_object is None:
+        target_new = None
+    elif _PAM_AUTHFAIL.search(target_object[1]):
+        target_new = new_authfail
+    elif _PAM_PREAUTH.search(target_object[1]):
+        target_new = new_preauth
+    else:
+        target_new = target_object
+    merged_auth = [item for item in merged if _pam_auth_line(item[1])]
+    merged_unix_ord = merged_auth.index(unix_object)
+    if target_new is None or target_new not in merged_auth:
+        new_n = max(0, len(merged_auth) - merged_unix_ord - 1)
+    else:
+        new_n = max(0, merged_auth.index(target_new) - merged_unix_ord - 1)
 
+    unix_line = unix_object[1]
+    if success_match:
+        unix_line = re.sub(r"(\bsuccess=)\d+", rf"\g<1>{new_n}", unix_line, count=1)
+        unix_object[1] = unix_line
+    return "\n".join(item[1] for item in merged) + "\n"
 
 def preflight_issues(findings: Iterable[Mapping[str, Any]] | None, strict: bool = True) -> tuple[list[str], list[str]]:
     """``(failures, warnings)``. strict가 false면 실패 항목도 경고로 내려간다."""

@@ -65,6 +65,8 @@ def test_playbook_has_no_default_insecure_host_key_flags() -> None:
     assert "baseline_resolved_settings" in PLAYBOOK
     assert "baseline_access_security_host_key_verification" in PLAYBOOK
     assert "Write the temporary known_hosts file on the controller" in PLAYBOOK
+    assert "baseline_controller_dir" in PLAYBOOK
+    assert "baseline-run-" in PLAYBOOK
 
 
 def test_access_role_validates_the_host_key_policy() -> None:

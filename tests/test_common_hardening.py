@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -323,7 +324,50 @@ def test_pam_faillock_auth_adjusts_pam_unix_success_jump_idempotently():
     broken = original.replace("auth requisite pam_deny.so", "auth [default=die] pam_faillock.so authfail\n"
                                                              "auth requisite pam_deny.so")
     repaired = pam_faillock_auth_text(broken)
-    assert "success=2" in repaired
+    assert "success=1" in repaired
+    lines = repaired.splitlines()
+    unix = next(i for i, line in enumerate(lines) if "pam_unix.so" in line)
+    assert "pam_faillock.so authfail" in lines[unix + 1]
+    assert pam_faillock_auth_text(repaired) == repaired
+
+
+def test_pam_faillock_preserves_mfa_target_and_jump_semantics():
+    def target_module(text: str) -> str:
+        auth_lines = [
+            line for line in text.splitlines()
+            if line.strip() and not line.lstrip().startswith(("#", "@"))
+            and line.split(None, 1)[0].lstrip("-") == "auth"
+        ]
+        unix_index = next(i for i, line in enumerate(auth_lines) if "pam_unix.so" in line)
+        success = re.search(r"\bsuccess=(\d+)", auth_lines[unix_index])
+        assert success
+        return auth_lines[unix_index + 1 + int(success.group(1))].split()[2]
+
+    mfa = (
+        "auth required pam_faillock.so preauth\n"
+        "auth [success=3 default=ignore] pam_unix.so\n"
+        "auth [success=2 default=ignore] pam_sss.so\n"
+        "auth [default=die] pam_faillock.so authfail\n"
+        "auth requisite pam_deny.so\n"
+        "auth required pam_exec.so /bin/false\n"
+        "auth required pam_permit.so\n"
+    )
+    merged = pam_faillock_auth_text(mfa)
+    unix = next(line for line in merged.splitlines() if "pam_unix.so" in line)
+    assert "success=3" in unix
+    assert target_module(mfa) == target_module(merged) == "pam_exec.so"
+    assert pam_faillock_auth_text(merged) == merged
+
+    single = (
+        "auth [success=1 default=ignore] pam_unix.so nullok\n"
+        "auth requisite pam_deny.so\n"
+        "auth required pam_exec.so /bin/false\n"
+        "auth required pam_permit.so\n"
+    )
+    bundled = pam_faillock_auth_text(single)
+    assert "success=2" in next(line for line in bundled.splitlines() if "pam_unix.so" in line)
+    assert target_module(single) == target_module(bundled) == "pam_exec.so"
+    assert pam_faillock_auth_text(bundled) == bundled
 
 
 def test_raw_helpers_cover_service_runlevels_core_cleanup_and_chrony_nts():

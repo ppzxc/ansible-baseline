@@ -16,6 +16,10 @@ controls:
     - CIS 3.4.1
     - NIST SC-7
     - STIG RHEL-09-251020
+  SEC-003-SERVICES:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
   SEC-004:
     - CIS 3.4.1
     - NIST SC-7

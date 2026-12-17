@@ -43,17 +43,17 @@ def test_install_refreshes_the_package_index() -> None:
     task = _task("DOC-009")
     children = task["block"]
     dnf_task = next(child for child in children if "ansible.builtin.dnf" in child)
-    package_task = next(child for child in children if "ansible.builtin.package" in child)
+    apt_task = next(child for child in children if "ansible.builtin.apt" in child)
     assert dnf_task["name"].startswith("[DOC-035]")
-    assert package_task["name"].startswith("[DOC-036]")
+    assert apt_task["name"].startswith("[DOC-036]")
     dnf = dnf_task["ansible.builtin.dnf"]
-    package = package_task["ansible.builtin.package"]
-    for args in (dnf, package):
+    apt = apt_task["ansible.builtin.apt"]
+    for args in (dnf, apt):
         assert args["update_cache"] is True
         assert args["name"] == "{{ _baseline_docker_engine_packages }}"
         assert args["state"] == "{{ _baseline_docker_engine_packages_state }}"
-    assert "baseline_docker_engine_package_version_trimmed" in str(dnf["allow_downgrade"])
-    assert "| bool" in str(dnf["allow_downgrade"])
+        assert "baseline_docker_engine_package_version_trimmed" in str(args["allow_downgrade"])
+        assert "| bool" in str(args["allow_downgrade"])
 
 
 def test_rpm_key_is_imported_and_the_cache_refresh_is_skipped_under_check() -> None:

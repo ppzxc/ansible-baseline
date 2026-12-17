@@ -57,8 +57,10 @@ def test_compliance_audit_runs_read_only_commands_and_reports_missing_tool() -> 
 def test_compliance_evidence_is_written_on_the_controller() -> None:
     evidence = _task("SEC-115")
     assert evidence["delegate_to"] == "localhost"
+    assert evidence.get("become") is False
     directory = next(task for task in TASKS if task.get("name", "").startswith("[SEC-210]"))
     assert directory["delegate_to"] == "localhost"
+    assert directory.get("become") is False
     assert directory["ansible.builtin.file"]["state"] == "directory"
     assert TASKS.index(directory) < TASKS.index(evidence)
     summary = _task("SEC-114")

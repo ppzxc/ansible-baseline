@@ -134,21 +134,39 @@
   ansible.builtin.shell: |
     set -eu
     config="{{ _baseline_security_aide_config }}"
+    db="{{ _baseline_security_aide_db }}"
     if [ ! -f "$config" ]; then
       echo "AIDE configuration file not found: $config" >&2
       exit 1
     fi
     aide --init -c "$config"
-    for new in /var/lib/aide/aide.db.new /var/lib/aide/aide.db.new.gz; do
-      if [ -f "$new" ]; then
-        mv "$new" /var/lib/aide/aide.db.gz
-        break
-      fi
+    new=""
+    for candidate in /var/lib/aide/aide.db.new /var/lib/aide/aide.db.new.gz; do
+      if [ -f "$candidate" ]; then new="$candidate"; break; fi
     done
-    test -f /var/lib/aide/aide.db.gz
+    if [ -z "$new" ]; then
+      echo "AIDE initialization did not produce a new database" >&2
+      exit 1
+    fi
+    rm -f "$db"
+    case "$db" in
+      *.gz)
+        case "$new" in
+          *.gz) mv "$new" "$db" ;;
+          *) gzip -c "$new" > "$db" && rm -f "$new" ;;
+        esac
+        ;;
+      *)
+        case "$new" in
+          *.gz) gzip -dc "$new" > "$db" && rm -f "$new" ;;
+          *) mv "$new" "$db" ;;
+        esac
+        ;;
+    esac
+    test -f "$db"
   args:
     executable: /bin/sh
-    creates: /var/lib/aide/aide.db.gz
+    creates: "{{ _baseline_security_aide_db }}"
   when:
     - _baseline_security_opt_aide_enabled | bool
     - not (ansible_check_mode | default(false))

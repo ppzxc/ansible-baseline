@@ -223,6 +223,8 @@ def test_play_resolves_the_connection_and_sweeps_stale_keys(tmp_path: Path) -> N
     assert "Publish the connection" in output, output
     assert "UNREACHABLE" in output, output  # 포트 1은 닫혀 있다. 접속 해석이 끝났다는 뜻이다.
     assert "fake-key-body" not in output
-    # 모든 호스트가 실패하면 정리 플레이가 돌지 못한다. 키는 0600으로 남고 12시간 뒤 다음 실행이 지운다.
-    assert stat.S_IMODE((tmp_path / "baseline-host-a.key").stat().st_mode) == 0o600
+    # 모든 호스트가 실패하면 정리 플레이가 돌지 못한다. 키는 실행별 임시 디렉터리에 0600으로 남고 12시간 뒤 다음 실행이 지운다.
+    keys = list(tmp_path.glob("baseline-run-*/baseline-host-a.key"))
+    assert len(keys) == 1
+    assert stat.S_IMODE(keys[0].stat().st_mode) == 0o600
     assert not (tmp_path / "baseline-old.key").exists()

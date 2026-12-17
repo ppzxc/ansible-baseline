@@ -43,6 +43,7 @@ CTX = {
 def _render(drop: tuple[str, ...] = (), **ctx: object) -> str:
     env = Environment(loader=FileSystemLoader(str(ROLE / "templates")), keep_trailing_newline=True, trim_blocks=True)
     env.filters["from_json"] = json.loads
+    env.filters["bool"] = lambda value: value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
     return env.get_template("audit.rules.j2").render(**{k: v for k, v in {**CTX, **ctx}.items() if k not in drop})
 
 
@@ -205,3 +206,5 @@ def test_immutable_mode_adds_the_final_lock_rule_only_when_enabled() -> None:
     lines = _rules(_render(baseline_security_audit_immutable=True))
     assert lines[-1] == "-e 2"
     assert _shapes(_render(baseline_security_audit_immutable=True)) == _table()
+    assert "-e 2" not in _rules(_render(baseline_security_audit_immutable="false"))
+    assert "-e 2" in _rules(_render(baseline_security_audit_immutable="true"))

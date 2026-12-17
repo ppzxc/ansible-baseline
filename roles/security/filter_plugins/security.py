@@ -14,6 +14,7 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.security_hardening 
     sshd_apply_directives,
     sshd_directive_names,
     sshd_effective_drift,
+    sshd_match_auth_conflicts,
 )
 
 
@@ -25,6 +26,7 @@ class FilterModule:
             "security_firewall_firewalld_merge": merge_firewalld_zones,
             "security_firewall_firewalld_stale": firewalld_stale_rules,
             "security_sshd_effective_drift": sshd_effective_drift,
+            "security_sshd_match_auth_conflicts": sshd_match_auth_conflicts,
             "security_sshd_set_directives": sshd_apply_directives,
             "security_sshd_directive_names": sshd_directive_names,
             "security_audit_lock_drift": audit_lock_drift,

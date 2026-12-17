@@ -116,13 +116,15 @@ def _ufw_protocols(rest: list[str]) -> list[str]:
     return ["tcp", "udp"]
 
 
-def _ufw_port_rule(rest: list[str], direction: str | None = None) -> list[dict]:
+def _ufw_port_rule(rest: list[str], direction: str | None = None, source: str | None = None, to_ip: str | None = None) -> list[dict]:
     """Parse the port/proto part of a UFW allow line, expanding omitted protocols."""
+    proto_omitted = False
     if "port" in rest:
         index = rest.index("port")
         if index + 1 >= len(rest):
             return []
         port = rest[index + 1]
+        proto_omitted = "proto" not in rest
     else:
         first = rest[0] if rest else ""
         if "/" in first:
@@ -130,22 +132,38 @@ def _ufw_port_rule(rest: list[str], direction: str | None = None) -> list[dict]:
             rule = {"port": port, "proto": proto.lower()}
             if direction:
                 rule["direction"] = direction
+            if source is not None:
+                rule["from_ip"] = source
+            if to_ip is not None:
+                rule["to_ip"] = to_ip
             return [rule]
         if first.isdigit():
             port = first
+            proto_omitted = "proto" not in rest
         else:
             return []
     rules = []
     for proto in _ufw_protocols(rest):
         rule = {"port": port, "proto": proto}
+        if proto_omitted:
+            rule["proto_omitted"] = True
         if direction:
             rule["direction"] = direction
+        if source is not None:
+            rule["from_ip"] = source
+        if to_ip is not None:
+            rule["to_ip"] = to_ip
         rules.append(rule)
     return rules
 
 
 def parse_ufw_added(stdout: str) -> list[dict]:
-    """Parse the ``ufw allow ...`` lines printed by ``ufw show added``."""
+    """Parse the ``ufw allow ...`` lines printed by ``ufw show added``.
+
+    Rules without an explicit protocol are expanded into TCP and UDP entries
+    for comparison, with ``proto_omitted`` set so stale deletion can preserve
+    the original protocol-less UFW rule shape.
+    """
     rules: list[dict] = []
     for raw in (stdout or "").splitlines():
         line = raw.strip()
@@ -169,18 +187,23 @@ def parse_ufw_added(stdout: str) -> list[dict]:
         if not rest:
             continue
         if direction == "out":
-            # SEC-163 manages outgoing port rules only. ``ufw allow out 443/tcp``
-            # and ``ufw allow out to any port 443 proto tcp`` both carry the port in ``rest``.
-            rules.extend(_ufw_port_rule(rest, direction="out"))
+            # SEC-163 manages outgoing port rules only. Preserve a specific
+            # destination so deletion can match UFW's address-scoped rule.
+            to_ip = None
+            if rest[0] == "to":
+                if len(rest) < 2:
+                    continue
+                if rest[1] != "any":
+                    to_ip = rest[1]
+                rest = rest[2:]
+            rules.extend(_ufw_port_rule(rest, direction="out", to_ip=to_ip))
             continue
         if rest[0] == "from":
             if len(rest) < 2:
                 continue
             source = rest[1]
             if "port" in rest:
-                port_rules = _ufw_port_rule(rest)
-                for port_rule in port_rules:
-                    rules.append({"from_ip": source, **port_rule})
+                rules.extend(_ufw_port_rule(rest, source=source))
             else:
                 rules.append({"from_ip": source})
             continue
@@ -217,47 +240,93 @@ def ufw_stale_rules(stdout: str, cfg: dict) -> list[dict]:
         proto = str(rule.get("proto") or "tcp").lower()
         for source in rule.get("sources") or []:
             want_ingress.add((port, proto, _norm_source(source)))
-
     want_outgoing = {_norm_port_pair(port) for port in (cfg.get("allowed_outgoing_tcp_ports") or [])}
 
-    stale: list[dict] = []
-    for rule in parse_ufw_added(stdout):
-        if rule.get("direction") == "out":
-            key = (str(rule["port"]), str(rule.get("proto", "tcp")).lower())
-            if key not in want_outgoing:
-                stale.append(
-                    {
-                        "kind": "port",
-                        "port": rule["port"],
-                        "proto": rule.get("proto", "tcp"),
-                        "direction": "out",
-                    }
-                )
+    parsed = parse_ufw_added(stdout)
+    explicit_ports: set[tuple[str, str]] = set()
+    explicit_ingress: set[tuple[str, str, str]] = set()
+    explicit_out: set[tuple[str, str, str]] = set()
+    for item in parsed:
+        if item.get("proto_omitted") or "port" not in item:
             continue
-        if "name" in rule:
-            if rule["name"] not in want_services:
-                stale.append({"kind": "service", "name": rule["name"]})
-            continue
-        if "from_ip" in rule:
-            if "port" not in rule:
-                stale.append({"kind": "ingress", "from_ip": rule["from_ip"]})
-                continue
-            key = (str(rule["port"]), str(rule.get("proto", "tcp")).lower(), _norm_source(rule["from_ip"]))
-            if key not in want_ingress:
-                stale.append(
-                    {
-                        "kind": "ingress",
-                        "port": rule["port"],
-                        "proto": rule.get("proto", "tcp"),
-                        "from_ip": rule["from_ip"],
-                    }
-                )
-            continue
-        key = (str(rule["port"]), str(rule.get("proto", "tcp")).lower())
-        if key not in want_ports:
-            stale.append({"kind": "port", "port": rule["port"], "proto": rule.get("proto", "tcp")})
-    return stale
+        proto = str(item.get("proto", "tcp")).lower()
+        if item.get("direction") == "out":
+            dest = _norm_source(item["to_ip"]) if item.get("to_ip") else ""
+            explicit_out.add((str(item["port"]), proto, dest))
+        elif "from_ip" in item:
+            explicit_ingress.add((str(item["port"]), proto, _norm_source(item["from_ip"])))
+        elif "to_ip" not in item:
+            explicit_ports.add((str(item["port"]), proto))
 
+    def declared(item: dict, proto: str) -> bool:
+        port = str(item["port"])
+        if item.get("direction") == "out":
+            return not item.get("to_ip") and (port, proto) in want_outgoing
+        if "from_ip" in item:
+            return (port, proto, _norm_source(item["from_ip"])) in want_ingress
+        return (port, proto) in want_ports
+
+    def stale_entry(item: dict, include_proto: bool) -> dict:
+        if "name" in item:
+            return {"kind": "service", "name": item["name"]}
+        entry = {"kind": "ingress" if "from_ip" in item else "port"}
+        if "port" in item:
+            entry["port"] = item["port"]
+        if include_proto:
+            entry["proto"] = item.get("proto", "tcp")
+        if item.get("direction"):
+            entry["direction"] = item["direction"]
+        if item.get("from_ip") is not None:
+            entry["from_ip"] = item["from_ip"]
+        if item.get("to_ip") is not None:
+            entry["to_ip"] = item["to_ip"]
+        return entry
+
+    stale: list[dict] = []
+    seen_omitted: set[tuple] = set()
+    for item in parsed:
+        if "name" in item:
+            if item["name"] not in want_services:
+                stale.append({"kind": "service", "name": item["name"]})
+            continue
+        if "from_ip" in item and "port" not in item:
+            stale.append({"kind": "ingress", "from_ip": item["from_ip"]})
+            continue
+        if "port" not in item:
+            continue
+        omitted = bool(item.get("proto_omitted"))
+        if not omitted:
+            proto = str(item.get("proto", "tcp")).lower()
+            if not declared(item, proto):
+                stale.append(stale_entry(item, include_proto=True))
+            continue
+        group_key = (
+            item.get("direction"),
+            str(item["port"]),
+            item.get("from_ip"),
+            item.get("to_ip"),
+        )
+        if group_key in seen_omitted:
+            continue
+        seen_omitted.add(group_key)
+        missing = [proto for proto in ("tcp", "udp") if not declared(item, proto)]
+        if not missing:
+            continue
+        declared_protos = [proto for proto in ("tcp", "udp") if proto not in missing]
+        if declared_protos:
+            port = str(item["port"])
+            if item.get("direction") == "out":
+                dest = _norm_source(item["to_ip"]) if item.get("to_ip") else ""
+                if not all((port, proto, dest) in explicit_out for proto in declared_protos):
+                    continue
+            elif "from_ip" in item:
+                source = _norm_source(item["from_ip"])
+                if not all((port, proto, source) in explicit_ingress for proto in declared_protos):
+                    continue
+            elif not all((port, proto) in explicit_ports for proto in declared_protos):
+                continue
+        stale.append(stale_entry(item, include_proto=False))
+    return stale
 
 def _local(tag: str) -> str:
     return tag.rsplit("}", 1)[-1]

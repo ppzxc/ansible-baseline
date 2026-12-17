@@ -64,9 +64,24 @@
       failed_when: _baseline_security_raw_sshd_push.rc | default(0) != 0
       notify: Restart sshd (raw)
 
-    # 새 sshd_config가 검증되고 옮겨진 뒤에만 지운다.
-    - name: "[SEC-022] Remove conflicting sshd_config.d drop-in files (raw)"
-      ansible.builtin.raw: "{{ '/etc/ssh/sshd_config.d/01-permitrootlogin.conf' | ppzxc.baseline.raw_rm_cmd }}"
+    # 새 sshd_config가 검증되고 옮겨진 뒤에만 정리한다. drop-in의 다른 사이트 지시어는 보존하고
+    # 이 롤이 관리하는 지시어만 제거한다. 남는 활성 지시어가 없으면 파일을 지운다.
+    - name: "[SEC-022] Remove conflicting sshd_config.d drop-in directives (raw)"
+      ansible.builtin.raw: |
+        for f in /etc/ssh/sshd_config.d/*.conf; do
+          [ -f "$f" ] || continue
+          if grep -Eiq '^[[:space:]]*({{ _baseline_security_sshd_managed_keys | join('|') }})([[:space:]]|=)' "$f"; then
+            tmp="$f.baseline.tmp"
+            grep -Eiv '^[[:space:]]*({{ _baseline_security_sshd_managed_keys | join('|') }})([[:space:]]|=)' "$f" > "$tmp" || true
+            if grep -Eqiv '^[[:space:]]*(#|$)' "$tmp"; then
+              cat "$tmp" > "$f"
+            else
+              rm -f "$f"
+            fi
+            rm -f "$tmp"
+            echo __RAW_CHANGED__
+          fi
+        done
       register: _baseline_security_raw_sshd_dropin
       changed_when: _baseline_security_raw_sshd_dropin.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_security_raw_sshd_dropin.rc | default(0) != 0

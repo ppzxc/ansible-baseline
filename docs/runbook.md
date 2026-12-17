@@ -31,7 +31,7 @@ uv run ansible-playbook site.yml -e target_hosts=host-a
 - 적용과 분리된 감사 모드는 대상 선택과 함께 `-e target_hosts=host-a -e baseline_compliance_only=true`(또는 env `BASELINE_COMPLIANCE_ONLY=true`)로 실행한다. `target_hosts` 없이 OpenBao 전체를 대상으로 하려면 `baseline_apply=true`가 있어야 감사가 실행된다. 대상 선택이 없으면 preview로 분기한다. 호스트 설정을 바꾸지 않고 OpenSCAP 결과·예외·정책 편차·충족률을 컨트롤러 `baseline_security_compliance_evidence_dir`에 남긴다.
 - 일반 적용에서도 `baseline_security_compliance_scan_enabled=true`이면 마지막에 감사를 실행한다.
 - OpenSCAP와 ComplianceAsCode 데이터스트림(`scap-security-guide`)이 없으면 감사는 한계를 출력하고 실패한다. 조용히 성공으로 처리하지 않는다. 도구가 없는 호스트는 오프라인 감사 또는 도구 설치 호스트에서 실행한다.
-- AIDE 초기 데이터베이스는 모든 베이스라인 변경 뒤 `/var/lib/aide/aide.db.gz`에 만든다. `baseline_security_aide_enabled`로 끄고 켤 수 있으며 정기 점검은 `/etc/cron.d/baseline-aide`에 배치된다. 무결성 인벤토리(SUID/SGID, 세계 쓰기 가능 파일, capability, 패키지 무결성)는 `baseline_security_integrity_check_enabled`로 조정한다.
+- AIDE 초기 데이터베이스는 모든 베이스라인 변경 뒤 배포판의 AIDE `database_in` 경로(RHEL 계열 `/var/lib/aide/aide.db.gz`, Debian/Ubuntu `/var/lib/aide/aide.db`)에 만든다. `baseline_security_aide_enabled`로 끄고 켤 수 있으며 정기 점검은 `/etc/cron.d/baseline-aide`에 배치된다. 무결성 인벤토리(SUID/SGID, 세계 쓰기 가능 파일, capability, 패키지 무결성)는 `baseline_security_integrity_check_enabled`로 조정한다.
 - Raw Provisioning Path(CentOS 6/7)에는 준수 감사·무결성·AIDE가 적용되지 않는다. 실행 중 경고가 남고 문서화된 한계로 관리한다.
 
 ## 4. 실패 대응

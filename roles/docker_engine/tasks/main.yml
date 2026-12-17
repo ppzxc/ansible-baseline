@@ -152,10 +152,11 @@
         - ansible_facts['os_family'] == "RedHat"
 
     - name: "[DOC-036] Install Docker CE packages (Debian/Ubuntu)"
-      ansible.builtin.package:
+      ansible.builtin.apt:
         name: "{{ _baseline_docker_engine_packages }}"
         state: "{{ _baseline_docker_engine_packages_state }}"
         update_cache: true
+        allow_downgrade: "{{ (_baseline_docker_engine_package_version_trimmed | length > 0) | bool }}"
       when:
         - _baseline_docker_engine_supported
         - ansible_facts['os_family'] == "Debian"

@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TASKS = yaml.safe_load((ROOT / "roles" / "security" / "tasks" / "integrity.yml").read_text(encoding="utf-8"))
 RAW = yaml.safe_load((ROOT / "roles" / "security" / "tasks" / "raw.yml").read_text(encoding="utf-8"))
 DEFAULTS = yaml.safe_load((ROOT / "roles" / "security" / "defaults" / "main.yml").read_text(encoding="utf-8"))
+VARS = yaml.safe_load((ROOT / "roles" / "security" / "vars" / "main.yml").read_text(encoding="utf-8"))
 APPLY = (ROOT / "playbooks" / "baseline_apply.yml").read_text(encoding="utf-8")
 
 
@@ -81,9 +82,16 @@ def test_integrity_queries_preserve_exit_status_and_do_not_swallow_errors() -> N
 def test_aide_is_installed_initialized_and_scheduled_idempotently() -> None:
     assert _task("SEC-125")["ansible.builtin.package"]["name"] == "aide"
     init = _task("SEC-127")
-    assert init["args"]["creates"] == "/var/lib/aide/aide.db.gz"
+    assert init["args"]["creates"] == "{{ _baseline_security_aide_db }}"
     init_shell = init["ansible.builtin.shell"]
     assert "aide --init" in init_shell and '-c "$config"' in init_shell
+    from jinja2 import Environment
+
+    env = Environment()
+    deb = env.from_string(str(VARS["_baseline_security_aide_db"])).render(ansible_facts={"os_family": "Debian"}).strip()
+    rpm = env.from_string(str(VARS["_baseline_security_aide_db"])).render(ansible_facts={"os_family": "RedHat"}).strip()
+    assert deb == "/var/lib/aide/aide.db"
+    assert rpm == "/var/lib/aide/aide.db.gz"
     schedule = _task("SEC-128")["ansible.builtin.copy"]
     assert schedule["dest"] == "/etc/cron.d/baseline-aide"
     assert "_baseline_security_opt_aide_schedule" in schedule["content"]

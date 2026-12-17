@@ -408,6 +408,8 @@ _baseline_security_apparmor_available: "{{ (baseline_security_apparmor_kernel.st
 # AIDE 설정 파일 경로: Debian/Ubuntu는 /etc/aide/aide.conf, RHEL 계열은 /etc/aide.conf.
 _baseline_security_aide_config: >-
   {{ '/etc/aide/aide.conf' if ansible_facts.get('os_family', '') == 'Debian' else '/etc/aide.conf' }}
+_baseline_security_aide_db: >-
+  {{ '/var/lib/aide/aide.db' if ansible_facts.get('os_family', '') == 'Debian' else '/var/lib/aide/aide.db.gz' }}
 # auditd 패키지 이름: Debian/Ubuntu는 auditd, RHEL 계열은 audit.
 _baseline_security_audit_package: >-
   {{ 'auditd' if ansible_facts.get('os_family', '') == 'Debian' else 'audit' }}

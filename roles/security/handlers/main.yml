@@ -77,6 +77,9 @@
     marker=/run/baseline-security-rsyslog-restart-required
     mkdir -p "$(dirname "$marker")"
     : > "$marker"
+    if [ "{{ _baseline_security_opt_live | bool | lower }}" != "true" ]; then
+      exit 0
+    fi
     if command -v systemctl >/dev/null 2>&1; then
       systemctl restart rsyslog.service
     else
@@ -86,7 +89,7 @@
   args:
     executable: /bin/sh
   changed_when: true
-  when: _baseline_security_opt_live | bool
+  when: not (ansible_check_mode | default(false))
 
 # 감사 규칙 적재. 서비스를 재시작하지 않는다: systemd의 auditd 유닛은 RefuseManualStop=yes라 서비스 모듈의 restart를 거부한다.
 # `augenrules --load`는 rules.d/*.rules를 합쳐 재시작 없이 적재하고, 실패(종료 코드)는 플레이를 실패시킨다.

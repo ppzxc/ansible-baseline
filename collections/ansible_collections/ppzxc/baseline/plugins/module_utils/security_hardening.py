@@ -47,40 +47,63 @@ def _list_items(value: str) -> list[str]:
     return text.split()
 
 
-def _algorithm_list_matches(expected: str, actual: str) -> bool:
+def _expand_algorithm_expression(expected: str, base_items: list[str]) -> list[str] | None:
+    """Expand an OpenSSH ``+``/``-``/``^`` list against the host default list.
+
+    Returns ``None`` when the expression cannot be checked without the host's
+    complete default algorithm list (or when a wildcard would require the
+    supported-algorithm set rather than the default list).
+    """
+    expected_text = str(expected or "").strip().lower()
+    if not expected_text:
+        return []
+    modifier = expected_text[0]
+    if modifier not in ("+", "-", "^"):
+        return _list_items(expected_text)
+    if not base_items:
+        return None
+    patterns = _list_items(expected_text[1:])
+    if modifier == "-":
+        return [
+            item
+            for item in base_items
+            if not any(fnmatch.fnmatchcase(item, pattern) for pattern in patterns)
+        ]
+    if any("*" in pattern or "?" in pattern for pattern in patterns):
+        return None
+    if modifier == "+":
+        out = list(base_items)
+        for pattern in patterns:
+            if pattern in out:
+                out.remove(pattern)
+            out.append(pattern)
+        return out
+    out: list[str] = []
+    for pattern in patterns:
+        if pattern not in out:
+            out.append(pattern)
+    for item in base_items:
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def _algorithm_list_matches(expected: str, actual: str, default_value: str = "") -> bool:
     """Compare an OpenSSH algorithm-list directive with ``sshd -T`` output.
 
-    OpenSSH accepts ``+list``, ``-list`` and ``^list`` expressions in
-    sshd_config, but expands them to a concrete comma-separated list in
-    ``sshd -T``.  A literal list is compared exactly; modifier expressions are
-    checked against the effective list using their OpenSSH semantics (with
-    fnmatch wildcards for removed/added patterns).
+    A literal list is compared exactly.  ``+``, ``-`` and ``^`` expressions are
+    expanded against the target host's default list and the complete expanded
+    list must match; if the default list is unavailable the result is treated
+    as unverifiable rather than a match.
     """
     expected_text = str(expected or "").strip().lower()
     actual_items = _list_items(actual)
     if not expected_text:
         return not actual_items
-    modifier = expected_text[0]
-    if modifier in ("+", "-", "^"):
-        patterns = _list_items(expected_text[1:])
-        if modifier == "-":
-            return not any(
-                any(fnmatch.fnmatchcase(item, pattern) for pattern in patterns)
-                for item in actual_items
-            )
-        if modifier == "+":
-            return all(
-                any(fnmatch.fnmatchcase(item, pattern) for item in actual_items)
-                for pattern in patterns
-            )
-        # '^' places the specified algorithms at the head of the default list.
-        if len(actual_items) < len(patterns):
-            return False
-        return all(
-            fnmatch.fnmatchcase(actual_items[index], pattern)
-            for index, pattern in enumerate(patterns)
-        )
-    return _list_items(expected_text) == actual_items
+    expanded = _expand_algorithm_expression(expected_text, _list_items(default_value))
+    if expanded is None:
+        return False
+    return expanded == actual_items
 
 
 def sshd_expected_from_directives(directives: list[dict]) -> dict[str, str]:
@@ -120,20 +143,102 @@ def parse_sshd_effective(output: str) -> dict[str, str]:
     return {key: _normalize_value(key, value) for key, value in raw.items()}
 
 
-def sshd_effective_drift(output: str, directives: list[dict]) -> list[str]:
+SSHD_DEFAULTS_MARKER = "__BASELINE_SSHD_DEFAULTS__"
+SSHD_CONFIG_FILES_MARKER = "__BASELINE_SSHD_CONFIG_FILES__"
+SSHD_CONFIG_FILE_MARKER = "__BASELINE_SSHD_FILE__"
+SSHD_MATCH_AUTH_KEYS = {
+    "passwordauthentication",
+    "pubkeyauthentication",
+    "permitrootlogin",
+    "permitemptypasswords",
+    "kbdinteractiveauthentication",
+    "usepam",
+    "maxauthtries",
+    "permituserenvironment",
+    "x11forwarding",
+    "allowagentforwarding",
+    "allowtcpforwarding",
+    "gatewayports",
+    "allowgroups",
+    "authenticationmethods",
+}
+
+
+def _split_sshd_probe_output(output: str) -> tuple[str, str, str]:
+    text = str(output or "")
+    files = ""
+    if SSHD_CONFIG_FILES_MARKER in text:
+        text, files = text.split(SSHD_CONFIG_FILES_MARKER, 1)
+    defaults = ""
+    if SSHD_DEFAULTS_MARKER in text:
+        text, defaults = text.split(SSHD_DEFAULTS_MARKER, 1)
+    return text.strip(), defaults.strip(), files.strip()
+
+
+def sshd_effective_drift(output: str, directives: list[dict], defaults_output: str = "") -> list[str]:
     """Return human-readable differences between effective sshd settings and the declared policy."""
+    actual_text, embedded_defaults, _files = _split_sshd_probe_output(output)
+    defaults_text = embedded_defaults or str(defaults_output or "")
     expected = sshd_expected_from_directives(directives)
-    effective = parse_sshd_effective(output)
+    effective = parse_sshd_effective(actual_text)
+    defaults = parse_sshd_effective(defaults_text)
     drift: list[str] = []
     for key, want in expected.items():
         got = effective.get(key)
         if key in _ALGORITHM_LIST_KEYS:
-            if got is None or not _algorithm_list_matches(want, got):
+            if want[:1] in ("+", "-", "^") and not defaults.get(key):
+                drift.append(f"{key}: modifier expression {want!r} cannot be verified without host defaults (got {got!r})")
+            elif got is None or not _algorithm_list_matches(want, got, defaults.get(key, "")):
                 drift.append(f"{key}: expected {want!r}, got {got!r}")
             continue
         if got != want:
             drift.append(f"{key}: expected {want!r}, got {got!r}")
     return drift
+
+
+def sshd_match_auth_conflicts(output: str, directives: list[dict] | None = None) -> list[str]:
+    """Find Match-block auth directives that differ from the global effective policy.
+
+    ``sshd -T`` alone only reports the global configuration.  A Match block can
+    re-enable password/root/kbd auth for a subset of connections, so scan the
+    config files included in SEC-155's probe output and compare every
+    Match-scoped auth directive with the global value.  Returns unverifiable
+    conflicts instead of claiming host-wide compliance.
+    """
+    actual_text, _defaults, files_text = _split_sshd_probe_output(output)
+    effective = parse_sshd_effective(actual_text)
+    files: dict[str, list[str]] = {}
+    current: str | None = None
+    for line in files_text.splitlines():
+        if line.startswith(SSHD_CONFIG_FILE_MARKER + " "):
+            current = line[len(SSHD_CONFIG_FILE_MARKER) + 1 :].strip()
+            files[current] = []
+        elif current is not None:
+            files[current].append(line)
+    conflicts: list[str] = []
+    for path, lines in files.items():
+        in_match = False
+        match_header = ""
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            if re.match(r"(?i)^Match(?:\s|$)", line):
+                in_match = True
+                match_header = line
+                continue
+            if not in_match:
+                continue
+            parts = line.split(None, 1)
+            key = parts[0].lower()
+            if key not in SSHD_MATCH_AUTH_KEYS:
+                continue
+            value = parts[1].strip() if len(parts) > 1 else ""
+            want = _normalize_value(key, value)
+            got = effective.get(key)
+            if got != want:
+                conflicts.append(f"{path}: {match_header} -> {key} {value} (global: {got or 'unset'})")
+    return conflicts
 
 
 def sshd_apply_directives(current: str, directives: list[dict]) -> str:

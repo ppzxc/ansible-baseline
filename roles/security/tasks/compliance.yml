@@ -86,6 +86,7 @@
     state: directory
     mode: "0755"
   delegate_to: localhost
+  become: false
   check_mode: false
   when: >-
     (_baseline_security_opt_compliance_scan_enabled
@@ -98,6 +99,7 @@
       {{ _baseline_security_opt_compliance_evidence_dir }}/{{ inventory_hostname }}.json
     mode: "0644"
   delegate_to: localhost
+  become: false
   changed_when: false
   check_mode: false
   when: >-

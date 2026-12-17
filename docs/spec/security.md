@@ -14,9 +14,10 @@
 | Spec ID | 태스크 이름 | 검증 |
 | --- | --- | --- |
 | [SEC-001] | Configure SSH hardening parameters | unit |
-| [SEC-001-DROPIN] | Remove conflicting sshd_config.d drop-in files | molecule:fast |
+| [SEC-001-DROPIN] | Remove conflicting sshd_config.d drop-in directives | molecule:fast |
 | [SEC-002] | Ensure UFW is installed (Debian) | molecule:fast |
 | [SEC-003] | Allow incoming TCP ports via UFW (Debian) | molecule:fast |
+| [SEC-003-SERVICES] | Allow declared services via UFW (Debian) | unit |
 | [SEC-004] | Enable UFW with default deny incoming (Debian) | molecule:fast |
 | [SEC-005] | Ensure firewalld is installed | molecule:fast |
 | [SEC-006] | Ensure firewalld is started and enabled | molecule:fast |
@@ -38,7 +39,7 @@
 | [SEC-019] | Allow source-restricted ingress via UFW (Debian) | molecule:fast |
 | [SEC-020] | Allow the ssh source addresses in the source zone | molecule:fast |
 | [SEC-020-RICH] | Allow ingress ports from the listed sources | molecule:fast |
-| [SEC-022] | Remove conflicting sshd_config.d drop-in files (raw) | molecule:raw |
+| [SEC-022] | Remove conflicting sshd_config.d drop-in directives (raw) | molecule:raw |
 | [SEC-023] | Read the current sshd_config (raw) | molecule:raw |
 | [SEC-024] | Probe the sshd_config hash and mode (raw) | molecule:raw |
 | [SEC-025] | Configure SSH hardening parameters via write-temp/validate/move (raw) | unit |

@@ -30,6 +30,7 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.security_hardening 
     sshd_apply_directives,
     sshd_effective_drift,
     sshd_expected_from_directives,
+    sshd_match_auth_conflicts,
 )
 from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_security import OPTIONS
 
@@ -62,6 +63,7 @@ def _task(spec_id: str) -> dict[str, Any]:
 
 def _render(template: str, **ctx: object) -> str:
     env = Environment(loader=FileSystemLoader(str(ROLE / "templates")), keep_trailing_newline=True, trim_blocks=True)
+    env.filters["bool"] = lambda value: value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
     return env.get_template(template).render(**ctx)
 
 
@@ -260,13 +262,50 @@ def test_sshd_algorithm_expressions_and_repeated_allowgroups_compare_semanticall
             "pubkeyacceptedalgorithms ssh-ed25519",
             "allowgroups deploy",
             "allowgroups ops",
+            "__BASELINE_SSHD_DEFAULTS__",
+            "ciphers aes256-ctr,aes128-cbc,aes192-ctr",
+            "macs hmac-sha2-256",
+            "kexalgorithms diffie-hellman-group14-sha256,curve25519-sha256",
+            "pubkeyacceptedalgorithms ssh-ed25519,ssh-dss",
         ]
     )
     assert sshd_effective_drift(output, directives) == []
+    incomplete = (
+        "ciphers aes256-cbc\n__BASELINE_SSHD_DEFAULTS__\nciphers aes256-ctr,aes256-cbc\n"
+    )
+    assert sshd_effective_drift(incomplete, [{"regexp": "^#?Ciphers", "line": "Ciphers +aes256-cbc"}])
+    missing_defaults = "ciphers aes256-cbc\n"
+    drift = sshd_effective_drift(missing_defaults, [{"regexp": "^#?Ciphers", "line": "Ciphers +aes256-cbc"}])
+    assert drift and "cannot be verified" in drift[0]
     assert sshd_effective_drift(output.replace("aes256-ctr,aes192-ctr", "aes256-ctr,aes128-cbc,aes192-ctr"), directives)
     assert sshd_effective_drift(
         output.replace("hmac-sha2-512-etm@openssh.com", "hmac-sha2-256"), directives
     )
+
+
+def test_sshd_match_auth_overrides_are_reported_against_global_policy() -> None:
+    probe = "\n".join(
+        [
+            "passwordauthentication no",
+            "permitrootlogin no",
+            "pubkeyauthentication yes",
+            "__BASELINE_SSHD_CONFIG_FILES__",
+            "__BASELINE_SSHD_FILE__ /etc/ssh/sshd_config",
+            "PermitRootLogin no",
+            "Match Address 203.0.113.0/24",
+            "    PasswordAuthentication yes",
+            "    PubkeyAuthentication yes",
+            "    DenyUsers *",
+            "Match User ops",
+            "    PasswordAuthentication no",
+        ]
+    )
+    conflicts = sshd_match_auth_conflicts(probe)
+    lowered = [item.lower() for item in conflicts]
+    assert any("passwordauthentication yes" in item for item in lowered)
+    assert not any("pubkeyauthentication yes" in item for item in lowered)
+    assert not any("denyusers" in item for item in lowered)
+    assert not any("passwordauthentication no" in item for item in lowered)
 
 
 def test_sshd_apply_directives_inserts_new_globals_before_match_blocks() -> None:
@@ -290,12 +329,18 @@ def test_ssh_tasks_manage_dropins_permissions_crypto_and_effective_validation() 
     assert "baseline_security_sshd_dropin_files" in str(_task("SEC-001-DROPIN"))
     assert "Match" in _task("SEC-001")["ansible.builtin.lineinfile"]["insertbefore"]
     assert _task("SEC-001")["ansible.builtin.lineinfile"]["firstmatch"] is True
+    dropin_edit = _task("SEC-001-DROPIN")["ansible.builtin.replace"]
+    assert "_baseline_security_sshd_managed_keys" in str(dropin_edit["regexp"])
+    assert dropin_edit["replace"] == ""
     mode = _task("SEC-151")["ansible.builtin.file"]["mode"]
     assert "_baseline_security_opt_ssh_config_mode" in mode
     assert _task("SEC-153")["ansible.builtin.file"]["mode"] == "0600"
     assert _task("SEC-154")["ansible.builtin.file"]["mode"] == "0644"
-    assert "sshd" in str(_task("SEC-155")) and "-T" in str(_task("SEC-155").get("ansible.builtin.command", {}).get("argv", []))
+    ssh_probe = str(_task("SEC-155")["ansible.builtin.shell"])
+    assert "sshd -T" in ssh_probe and "__BASELINE_SSHD_DEFAULTS__" in ssh_probe
+    assert "__BASELINE_SSHD_CONFIG_FILES__" in ssh_probe
     assert "security_sshd_effective_drift" in str(_task("SEC-156"))
+    assert "security_sshd_match_auth_conflicts" in str(_task("SEC-156"))
     assert "--set" in str(_task("SEC-158")["ansible.builtin.command"]["argv"])
     assert "DEFAULT:NO-SHA1" == DEFAULTS["baseline_security_ssh_crypto_policy"]
 
@@ -341,31 +386,47 @@ def test_ufw_parser_and_reconcile_prune_only_undeclared_rules() -> None:
     assert not any(item.get("name") == "http" for item in stale)
 
 
-def test_ufw_omitted_protocol_expands_to_tcp_and_udp_and_prunes_outgoing_ports() -> None:
+def test_ufw_omitted_protocol_expands_to_tcp_and_udp_and_preserves_original_rule() -> None:
     cfg = {
         **FIREWALL_CFG,
         "ssh_allowed_source_ips": [],
         "allowed_tcp_ports": ["53"],
-        "ingress_rules": [],
-        "allowed_outgoing_tcp_ports": ["443"],
+        "ingress_rules": [{"port": 53, "proto": "tcp", "sources": ["203.0.113.0/24"]}],
+        "allowed_outgoing_tcp_ports": ["443", "8443"],
     }
     shown = "\n".join(
         [
+            "ufw allow 53/tcp",
             "ufw allow 53",
+            "ufw allow from 203.0.113.0/24 to any port 53 proto tcp",
             "ufw allow from 203.0.113.0/24 to any port 53",
             "ufw allow out 443/tcp",
-            "ufw allow out 8443/tcp",
-            "ufw allow out to any port 9443 proto tcp",
+            "ufw allow out to 203.0.113.5 port 8443 proto tcp",
+            "ufw allow out 9443/tcp",
+            "ufw allow out to any port 9444 proto tcp",
         ]
     )
     parsed = parse_ufw_added(shown)
-    assert {"port": "53", "proto": "tcp"} in parsed and {"port": "53", "proto": "udp"} in parsed
+    assert {"port": "53", "proto": "tcp", "proto_omitted": True} in parsed
+    assert {"port": "53", "proto": "udp", "proto_omitted": True} in parsed
     stale = ufw_stale_rules(shown, cfg)
-    assert {"kind": "port", "port": "53", "proto": "udp"} in stale
-    assert {"kind": "ingress", "port": "53", "proto": "udp", "from_ip": "203.0.113.0/24"} in stale
-    assert {"kind": "port", "port": "8443", "proto": "tcp", "direction": "out"} in stale
+    # 원래 프로토콜 생략 규칙은 proto 없이 한 번만 삭제 대상으로 낸다.
+    assert [item for item in stale if item.get("port") == "53" and "from_ip" not in item] == [
+        {"kind": "port", "port": "53"}
+    ]
+    assert [item for item in stale if item.get("from_ip") == "203.0.113.0/24"] == [
+        {"kind": "ingress", "port": "53", "from_ip": "203.0.113.0/24"}
+    ]
+    assert {"kind": "port", "port": "8443", "proto": "tcp", "direction": "out", "to_ip": "203.0.113.5"} in stale
     assert {"kind": "port", "port": "9443", "proto": "tcp", "direction": "out"} in stale
-    assert not any(item.get("direction") == "out" and item.get("port") == "443" for item in stale)
+    assert {"kind": "port", "port": "9444", "proto": "tcp", "direction": "out"} in stale
+    assert not any(item.get("port") == "443" for item in stale)
+
+
+def test_ufw_omitted_protocol_is_not_removed_without_declared_specific_rule() -> None:
+    cfg = {**FIREWALL_CFG, "ssh_allowed_source_ips": [], "allowed_tcp_ports": ["53"], "ingress_rules": []}
+    shown = "ufw allow 53"
+    assert ufw_stale_rules(shown, cfg) == []
 
 
 def test_firewalld_live_reconcile_includes_permanent_only_entries() -> None:
@@ -434,6 +495,9 @@ def test_firewall_policy_defaults_tasks_and_shell_reporting() -> None:
         assert "__BASELINE_" in str(task["changed_when"])
     assert _task("SEC-166")["community.general.ufw"]["delete"] is True
     assert "direction" in _task("SEC-166")["community.general.ufw"]
+    assert "to_ip" in _task("SEC-166")["community.general.ufw"]
+    services = _task("SEC-003-SERVICES")["community.general.ufw"]
+    assert services["rule"] == "allow" and services["name"] == "{{ item }}"
     assert _task("SEC-176")["ansible.posix.firewalld"]["state"] == "disabled"
     assert _task("SEC-161")["ansible.builtin.lineinfile"]["path"] == "/etc/default/ufw"
     assert _task("SEC-170")["ansible.builtin.lineinfile"]["regexp"] == "^LogDenied="
@@ -450,6 +514,10 @@ def test_firewall_policy_defaults_tasks_and_shell_reporting() -> None:
     )
     docker_shell = str(_task("SEC-018")["ansible.builtin.shell"])
     assert "runtime_drift" in docker_shell and "--get-policies | tr" in docker_shell
+    assert "--policy=docker-to-ext --list-all" in docker_shell
+    assert "returned no target" in docker_shell
+    assert "firewall-cmd --policy=docker-to-ext --get-target" not in docker_shell
+    assert "--permanent --policy=docker-to-ext --get-target" in docker_shell
     stale_expr = str(_task("SEC-175")["ansible.builtin.set_fact"]["_baseline_security_firewalld_stale"])
     assert "security_firewall_firewalld_merge" in stale_expr
 
@@ -499,6 +567,7 @@ def test_mac_defaults_validate_modes_and_document_selinux_deviation() -> None:
     apparmor_shell = str(_task("SEC-187")["ansible.builtin.shell"])
     assert '[ "$count" -gt 0 ]' in apparmor_shell
     assert "case \"$out\" in" in apparmor_shell
+    assert _task("SEC-183")["ansible.builtin.package"]["name"] == ["apparmor", "apparmor-utils"]
     for spec_id in ("SEC-182", "SEC-183", "SEC-184", "SEC-185", "SEC-186", "SEC-187"):
         assert "_baseline_security_apparmor_available" in str(_task(spec_id)["when"])
     assert "VARS" in globals()
@@ -568,6 +637,12 @@ def test_rsyslog_remote_tls_render_secret_handling_and_validation() -> None:
     assert "gtls" not in plain and "*.* @@logs.example.com:6514" in plain
     assert OPTIONS["baseline_security_rsyslog_remote_client_key"] == "S"
     assert _task("SEC-190").get("no_log") is True
+    assert "rsyslogd -N1" in str(_task("SEC-190")["ansible.builtin.template"]["validate"])
+    string_false = _render(
+        "rsyslog-remote.conf.j2",
+        **{**base, "baseline_security_rsyslog_remote_tls": "false"},
+    )
+    assert "gtls" not in string_false and "*.* @@logs.example.com:6514" in string_false
     template = (ROLE / "templates" / "rsyslog-remote.conf.j2").read_text(encoding="utf-8")
     assert "baseline_security_rsyslog_remote_client_key" in template
     assert _task("SEC-191")["ansible.builtin.file"]["state"] == "absent"
@@ -583,6 +658,8 @@ def test_rsyslog_remote_tls_render_secret_handling_and_validation() -> None:
     assert _task("SEC-193")["notify"] == "Restart rsyslog"
     restart = next(item for item in HANDLERS if item["name"] == "Restart rsyslog")
     assert "baseline-security-rsyslog-restart-required" in str(restart["ansible.builtin.shell"])
+    assert "!= \"true\"" in str(restart["ansible.builtin.shell"])
+    assert restart.get("when") == "not (ansible_check_mode | default(false))"
 
 
 def test_logging_permissions_and_logrotate_tasks_cover_required_paths() -> None:
@@ -599,7 +676,9 @@ def test_logging_permissions_and_logrotate_tasks_cover_required_paths() -> None:
         assert path in script
     assert "0600" in script and "0750" in script and "utmp" in script
     assert _task("SEC-195")["ansible.builtin.copy"]["dest"] == "/etc/logrotate.d/baseline-audit"
-    assert "/var/log/audit/*.log*" in str(_task("SEC-195")["ansible.builtin.copy"]["content"])
+    logrotate = str(_task("SEC-195")["ansible.builtin.copy"]["content"])
+    assert "/var/log/audit/audit.log " in logrotate
+    assert "*.log*" not in logrotate
     assert _task("SEC-197")["ansible.builtin.assert"]
     assert "logging" in _task("SEC-053")["tags"]
     assert _task("SEC-198")["ansible.builtin.file"]["state"] == "absent"
@@ -674,6 +753,9 @@ def test_audit_probe_separates_kernel_lock_state_from_rule_list() -> None:
     assert audit_lock_drift(probe, False) is False
     locked = probe.replace("enabled 1", "enabled 2")
     assert audit_lock_drift(locked, True) is False
+    probe_cmd = str(VARS["_baseline_security_audit_loaded_probe_cmd"])
+    assert "__BASELINE_AUDIT_STATE__" in probe_cmd
+    assert "auditctl -s" in probe_cmd
     assert "security_audit_lock_drift" in str(_task("SEC-083")["changed_when"])
     assert "security_audit_lock_drift" in str(
         next(item for item in HANDLERS if item["name"] == "Fail when the loaded audit rules still differ from the declared rules")["ansible.builtin.assert"]

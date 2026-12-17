@@ -11,10 +11,12 @@
   when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
   tags: [ssh]
 
-- name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in files"
-  ansible.builtin.file:
+- name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in directives"
+  ansible.builtin.replace:
     path: "{{ item.path }}"
-    state: absent
+    regexp: >-
+      (?im)^[ \t]*(?:{{ _baseline_security_sshd_managed_keys | join('|') }})[ \t=].*\n?
+    replace: ""
   loop: "{{ baseline_security_sshd_dropin_files.files | default([]) }}"
   loop_control:
     label: "{{ item.path }}"
@@ -153,10 +155,28 @@
           Fix baseline_security_ssh_source_allowed and apply again.
 
 - name: "[SEC-155] Read the effective sshd configuration (read-only)"
-  ansible.builtin.command:
-    argv:
-      - /usr/sbin/sshd
-      - -T
+  ansible.builtin.shell: |
+    set -eu
+    /usr/sbin/sshd -T
+    printf '\n__BASELINE_SSHD_DEFAULTS__\n'
+    tmp=$(mktemp)
+    trap 'rm -f "$tmp"' EXIT
+    grep -Ev \
+      -e '^[[:space:]]*Ciphers[[:space:]]' -e '^[[:space:]]*Ciphers=' \
+      -e '^[[:space:]]*MACs[[:space:]]' -e '^[[:space:]]*MACs=' \
+      -e '^[[:space:]]*KexAlgorithms[[:space:]]' -e '^[[:space:]]*KexAlgorithms=' \
+      -e '^[[:space:]]*HostKeyAlgorithms[[:space:]]' -e '^[[:space:]]*HostKeyAlgorithms=' \
+      -e '^[[:space:]]*PubkeyAcceptedAlgorithms[[:space:]]' -e '^[[:space:]]*PubkeyAcceptedAlgorithms=' \
+      /etc/ssh/sshd_config > "$tmp" || true
+    /usr/sbin/sshd -T -f "$tmp" 2>/dev/null || true
+    printf '\n__BASELINE_SSHD_CONFIG_FILES__\n'
+    for f in /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; do
+      [ -f "$f" ] || continue
+      printf '__BASELINE_SSHD_FILE__ %s\n' "$f"
+      cat "$f"
+    done
+  args:
+    executable: /bin/sh
   register: baseline_security_sshd_effective
   changed_when: false
   check_mode: false
@@ -168,9 +188,15 @@
       - >-
         (baseline_security_sshd_effective.stdout | default('')
         | security_sshd_effective_drift(_baseline_security_ssh_directives)) | length == 0
+      - >-
+        (baseline_security_sshd_effective.stdout | default('')
+        | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives)) | length == 0
     fail_msg: >-
-      유효 sshd 설정이 기대 정책과 다릅니다:
-      {{ baseline_security_sshd_effective.stdout | default('') | security_sshd_effective_drift(_baseline_security_ssh_directives) | join('; ') }}
+      유효 sshd 설정이 기대 정책과 다르거나 Match 블록의 인증 지시어를 전역 정책으로 검증할 수 없습니다:
+      {{ ((baseline_security_sshd_effective.stdout | default('')
+          | security_sshd_effective_drift(_baseline_security_ssh_directives))
+         + (baseline_security_sshd_effective.stdout | default('')
+          | security_sshd_match_auth_conflicts(_baseline_security_ssh_directives))) | join('; ') }}
     quiet: true
   when: not (ansible_check_mode | default(false))
   tags: [ssh]
@@ -204,6 +230,15 @@
         proto: tcp
       loop: "{{ _baseline_security_tcp_ports }}"
       when: ansible_facts['os_family'] == "Debian"
+
+    - name: "[SEC-003-SERVICES] Allow declared services via UFW (Debian)"
+      community.general.ufw:
+        rule: allow
+        name: "{{ item }}"
+      loop: "{{ _baseline_security_opt_firewall_allowed_services }}"
+      when:
+        - ansible_facts['os_family'] == "Debian"
+        - _baseline_security_opt_firewall_allowed_services | length > 0
 
     - name: "[SEC-161] Configure the UFW IPv6 policy (Debian)"
       ansible.builtin.lineinfile:
@@ -290,6 +325,7 @@
         proto: "{{ item.proto | default(omit) }}"
         name: "{{ item.name | default(omit) }}"
         from_ip: "{{ item.from_ip | default(omit) }}"
+        to_ip: "{{ item.to_ip | default(omit) }}"
         direction: "{{ item.direction | default(omit) }}"
         delete: true
       loop: >-
@@ -444,7 +480,16 @@
               if ! firewall-cmd --policy=docker-to-ext --query-egress-zone={{ _baseline_security_opt_firewall_interface_zone }} >/dev/null 2>&1; then
                 runtime_drift=1
               fi
-              if [ "$(firewall-cmd --policy=docker-to-ext --get-target 2>/dev/null || true)" != "ACCEPT" ]; then
+              runtime_policy="$(firewall-cmd --policy=docker-to-ext --list-all 2>/dev/null)" || {
+                echo "firewall-cmd --policy=docker-to-ext --list-all failed" >&2
+                exit 1
+              }
+              runtime_target="$(printf '%s\n' "$runtime_policy" | awk -F': *' '/^[[:space:]]*target:/ {print $2; exit}')"
+              if [ -z "$runtime_target" ]; then
+                echo "firewall-cmd --policy=docker-to-ext --list-all returned no target" >&2
+                exit 1
+              fi
+              if [ "$runtime_target" != "ACCEPT" ]; then
                 runtime_drift=1
               fi
               if ! firewall-cmd --policy=docker-to-ext --query-masquerade >/dev/null 2>&1; then
@@ -729,7 +774,9 @@
 
 - name: "[SEC-183] Ensure the AppArmor package is present"
   ansible.builtin.package:
-    name: apparmor
+    name:
+      - apparmor
+      - apparmor-utils
     state: present
   when:
     - ansible_facts['os_family'] == "Debian"
@@ -1008,6 +1055,12 @@
     owner: root
     group: root
     mode: "0644"
+    validate: >-
+      sh -c 'set -eu; if ! command -v rsyslogd >/dev/null 2>&1 || [ ! -f /etc/rsyslog.conf ];
+      then exit 0; fi; tmp=$(mktemp -d); mkdir -p "$tmp/rsyslog.d"; if [ -d /etc/rsyslog.d ];
+      then cp -a /etc/rsyslog.d/. "$tmp/rsyslog.d/"; fi; sed "s#/etc/rsyslog.d#$tmp/rsyslog.d#g"
+      /etc/rsyslog.conf > "$tmp/rsyslog.conf"; cp "$1" "$tmp/rsyslog.d/60-baseline-remote.conf";
+      rsyslogd -N1 -f "$tmp/rsyslog.conf" >/dev/null; rc=$?; rm -rf "$tmp"; exit "$rc"' sh %s
   when: _baseline_security_opt_rsyslog_remote_enabled | bool
   no_log: true
   notify: Restart rsyslog
@@ -1083,7 +1136,7 @@
   ansible.builtin.copy:
     content: |
       # Managed by Ansible - baseline audit log rotation policy.
-      /var/log/audit/*.log* {
+      /var/log/audit/audit.log {
           weekly
           rotate 8
           missingok
