@@ -144,3 +144,11 @@ controls:
     - CIS-Docker 1.1
     - NIST AC-6
     - STIG RHEL-09-432030
+  DOC-035:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-214025
+  DOC-036:
+    - CIS-Docker 2.1
+    - NIST CM-6
+    - STIG RHEL-09-214025

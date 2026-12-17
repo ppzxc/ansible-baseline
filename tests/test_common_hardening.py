@@ -22,6 +22,7 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.common_hardening im
     secure_boot_findings,
     sysctl_probe_cmd,
     sysctl_verify_findings,
+    sudo_lockout_required,
     system_accounts_to_lock,
     validate_pam_text,
 )
@@ -46,6 +47,8 @@ NEW_IDS = (
     "COMMON-080", "COMMON-081", "COMMON-082", "COMMON-083", "COMMON-084", "COMMON-085",
     "COMMON-086", "COMMON-087", "COMMON-088", "COMMON-089", "COMMON-090",
     "COMMON-091", "COMMON-092", "COMMON-093", "COMMON-094",
+    "COMMON-095", "COMMON-096", "COMMON-097", "COMMON-098", "COMMON-099",
+    "COMMON-100", "COMMON-101", "COMMON-102", "COMMON-103",
 )  # fmt: skip
 
 MATRIX = {"RedHat": ["9", "10"], "Rocky": ["9", "10"], "Ubuntu": ["22.04", "24.04"], "Debian": ["12", "13"]}
@@ -339,7 +342,10 @@ def test_common_tasks_wire_new_options_and_sudo_default():
     preflight = list(_walk(yaml.safe_load((TASKS / "preflight.yml").read_text(encoding="utf-8"))))
     names = " ".join(str(task.get("name", "")) for task in [*main, *preflight])
     for spec_id in NEW_IDS:
-        if spec_id in ("COMMON-091", "COMMON-092", "COMMON-093", "COMMON-094"):
+        if spec_id in (
+            "COMMON-091", "COMMON-092", "COMMON-093", "COMMON-094",
+            "COMMON-100", "COMMON-101", "COMMON-102", "COMMON-103",
+        ):
             continue
         assert spec_id in names, spec_id
     assert "import_tasks: preflight.yml" in main_text
@@ -352,13 +358,27 @@ def test_common_tasks_wire_new_options_and_sudo_default():
     assert "baseline_security_sudo_nopasswd_accounts" in raw_text
     raw_tasks = list(_walk(yaml.safe_load(raw_text)))
     raw_names = " ".join(str(task.get("name", "")) for task in raw_tasks)
-    assert "COMMON-091" in raw_names and "COMMON-094" in raw_names
+    for spec_id in (
+        "COMMON-091", "COMMON-094", "COMMON-100", "COMMON-101",
+        "COMMON-102", "COMMON-103",
+    ):
+        assert spec_id in raw_names, spec_id
     assert "baseline_common_epel_enabled" in raw_text
     assert "libpam-pwquality" in main_text
     assert "pam_faillock_auth_text" in main_text
     assert "/etc/security/limits.d/99-core.conf" in raw_text
     assert "raw_chrony_nts_guard_cmd" in raw_text
     assert "ansible_become_method" in main_text and "baseline_security_sudo_nopasswd_accounts" in main_text
+
+
+def test_sudo_lockout_guard_requires_password_exception_for_current_admin():
+    accounts = [{"name": "automation", "tier": "admin"}]
+    assert sudo_lockout_required("automation", accounts, [], True, False)
+    assert not sudo_lockout_required("automation", accounts, ["automation"], True, False)
+    assert not sudo_lockout_required("automation", accounts, [], False, False)
+    assert not sudo_lockout_required("automation", accounts, [], True, True)
+    assert not sudo_lockout_required("root", accounts, [], True, False)
+    assert not sudo_lockout_required("other", accounts, [], True, False)
 
 
 # --- raw helpers --------------------------------------------------------------------

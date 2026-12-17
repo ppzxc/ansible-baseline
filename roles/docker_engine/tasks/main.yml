@@ -140,7 +140,7 @@
   # provisioned host the repo exists and the check reports real drift as usual.
   ignore_errors: "{{ ansible_check_mode }}"
   block:
-    - name: Install Docker CE packages with dnf (RedHat/Rocky)
+    - name: "[DOC-035] Install Docker CE packages with dnf (RedHat/Rocky)"
       ansible.builtin.dnf:
         name: "{{ _baseline_docker_engine_packages }}"
         state: "{{ _baseline_docker_engine_packages_state }}"
@@ -151,7 +151,7 @@
         - _baseline_docker_engine_supported
         - ansible_facts['os_family'] == "RedHat"
 
-    - name: Install Docker CE packages (Debian/Ubuntu)
+    - name: "[DOC-036] Install Docker CE packages (Debian/Ubuntu)"
       ansible.builtin.package:
         name: "{{ _baseline_docker_engine_packages }}"
         state: "{{ _baseline_docker_engine_packages_state }}"

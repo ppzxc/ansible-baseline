@@ -418,6 +418,33 @@ def managed_account_homes(
     return out
 
 
+def sudo_lockout_required(
+    actor: Any,
+    accounts: Iterable[Mapping[str, Any]] | None,
+    nopasswd_accounts: Iterable[Any] | None = None,
+    require_password: bool = True,
+    become_password_present: bool = False,
+) -> bool:
+    """Return whether applying password-required sudo would lock out the current actor."""
+    if not _bool(require_password) or _bool(become_password_present):
+        return False
+    actor_name = str(actor or "").strip()
+    if actor_name in ("", "root"):
+        return False
+    if actor_name in {str(item).strip() for item in (nopasswd_accounts or [])}:
+        return False
+    for account in accounts or []:
+        if not isinstance(account, Mapping) or str(account.get("name", "")) != actor_name:
+            continue
+        if str(account.get("state", "present")) == "absent":
+            return False
+        sudo = account.get("sudo")
+        if sudo is None:
+            return str(account.get("tier", "user")) == "admin"
+        return _bool(sudo)
+    return False
+
+
 def validate_pam_text(text: str | None) -> list[str]:
     """PAM 서비스 파일의 기본 문법(type, control, module)을 검사한다."""
     errors: list[str] = []
@@ -429,7 +456,8 @@ def validate_pam_text(text: str | None) -> list[str]:
             errors.append(f"line {number}: NUL byte")
             continue
         first = line.split(None, 1)
-        if len(first) < 2 or not re.fullmatch(r"-?(auth|account|password|session)", first[0]):
+        pam_type = first[0][1:] if first and first[0].startswith("-") else (first[0] if first else "")
+        if len(first) < 2 or pam_type not in PAM_TYPES:
             errors.append(f"line {number}: invalid PAM type")
             continue
         rest = first[1].lstrip()
@@ -535,6 +563,7 @@ FILTERS = {
         "kernel_blacklist_content": kernel_blacklist_content,
         "system_accounts_to_lock": system_accounts_to_lock,
         "account_security_findings": account_security_findings,
+        "sudo_lockout_required": sudo_lockout_required,
         "managed_account_homes": managed_account_homes,
         "validate_pam_text": validate_pam_text,
         "pam_faillock_auth_text": pam_faillock_auth_text,

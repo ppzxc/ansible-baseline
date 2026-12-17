@@ -308,3 +308,39 @@ controls:
     - CIS 1.1.1
     - NIST CM-7
     - STIG RHEL-09-231195
+  COMMON-095:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-432025
+  COMMON-096:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-432025
+  COMMON-097:
+    - CIS 5.4.1
+    - NIST IA-5
+    - STIG RHEL-09-611090
+  COMMON-098:
+    - CIS 5.4.1
+    - NIST AC-7
+    - STIG RHEL-09-611030
+  COMMON-099:
+    - CIS 5.4.1
+    - NIST AC-7
+    - STIG RHEL-09-611030
+  COMMON-100:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213095
+  COMMON-101:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213095
+  COMMON-102:
+    - CIS 1.5.1
+    - NIST CM-6
+    - STIG RHEL-09-213095
+  COMMON-103:
+    - CIS 5.1.1
+    - NIST AC-2
+    - STIG RHEL-09-432025

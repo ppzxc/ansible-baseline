@@ -5,6 +5,8 @@ from __future__ import annotations
 import fnmatch
 import re
 
+from ansible_collections.ppzxc.baseline.plugins.module_utils.coercion import truthy
+
 APPARMOR_MODES = ("enforce", "complain", "disabled")
 SELINUX_MODES = ("enforcing", "permissive", "disabled")
 
@@ -23,15 +25,6 @@ _REPEATABLE_LIST_KEYS = {"allowgroups", "ignoreusers"}
 _LIST_KEYS = _ALGORITHM_LIST_KEYS | _REPEATABLE_LIST_KEYS
 
 AUDIT_STATE_MARKER = "__BASELINE_AUDIT_STATE__"
-
-_TRUE_STRINGS = {"1", "true", "yes", "on", "y", "t"}
-
-
-def _truthy(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    return str(value).strip().lower() in _TRUE_STRINGS
-
 
 def _normalize_value(key: str, value: str) -> str:
     text = " ".join(str(value).strip().lower().split())
@@ -54,10 +47,6 @@ def _list_items(value: str) -> list[str]:
     return text.split()
 
 
-def _algorithm_pattern_matches(name: str, pattern: str) -> bool:
-    return fnmatch.fnmatchcase(name, pattern)
-
-
 def _algorithm_list_matches(expected: str, actual: str) -> bool:
     """Compare an OpenSSH algorithm-list directive with ``sshd -T`` output.
 
@@ -76,19 +65,19 @@ def _algorithm_list_matches(expected: str, actual: str) -> bool:
         patterns = _list_items(expected_text[1:])
         if modifier == "-":
             return not any(
-                any(_algorithm_pattern_matches(item, pattern) for pattern in patterns)
+                any(fnmatch.fnmatchcase(item, pattern) for pattern in patterns)
                 for item in actual_items
             )
         if modifier == "+":
             return all(
-                any(_algorithm_pattern_matches(item, pattern) for item in actual_items)
+                any(fnmatch.fnmatchcase(item, pattern) for item in actual_items)
                 for pattern in patterns
             )
         # '^' places the specified algorithms at the head of the default list.
         if len(actual_items) < len(patterns):
             return False
         return all(
-            _algorithm_pattern_matches(actual_items[index], pattern)
+            fnmatch.fnmatchcase(actual_items[index], pattern)
             for index, pattern in enumerate(patterns)
         )
     return _list_items(expected_text) == actual_items
@@ -201,6 +190,6 @@ def audit_kernel_enabled(output: str) -> str | None:
 
 def audit_lock_drift(output: str, immutable) -> bool:
     """True when immutable mode is requested but the kernel audit state is not locked (-e 2)."""
-    if not _truthy(immutable):
+    if not truthy(immutable):
         return False
     return audit_kernel_enabled(output) != "2"

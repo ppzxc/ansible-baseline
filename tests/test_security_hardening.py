@@ -66,11 +66,11 @@ def _render(template: str, **ctx: object) -> str:
 
 
 def _resolve_aliases(ctx: dict[str, Any]) -> dict[str, Any]:
-    """역할 vars/main.yml의 _secopt_* 별칭을 테스트 컨텍스트에서 같은 규칙으로 채운다."""
+    """역할 vars/main.yml의 _baseline_security_opt_* 별칭을 테스트 컨텍스트에서 같은 규칙으로 채운다."""
     out = dict(ctx)
     resolved = out.get("baseline_resolved_settings") or {}
     for alias, definition in VARS.items():
-        if not isinstance(alias, str) or not alias.startswith("_secopt_"):
+        if not isinstance(alias, str) or not alias.startswith("_baseline_security_opt_"):
             continue
         match = re.search(r"\.get\('([^']+)'", str(definition))
         if not match:
@@ -291,7 +291,7 @@ def test_ssh_tasks_manage_dropins_permissions_crypto_and_effective_validation() 
     assert "Match" in _task("SEC-001")["ansible.builtin.lineinfile"]["insertbefore"]
     assert _task("SEC-001")["ansible.builtin.lineinfile"]["firstmatch"] is True
     mode = _task("SEC-151")["ansible.builtin.file"]["mode"]
-    assert "_secopt_ssh_config_mode" in mode
+    assert "_baseline_security_opt_ssh_config_mode" in mode
     assert _task("SEC-153")["ansible.builtin.file"]["mode"] == "0600"
     assert _task("SEC-154")["ansible.builtin.file"]["mode"] == "0644"
     assert "sshd" in str(_task("SEC-155")) and "-T" in str(_task("SEC-155").get("ansible.builtin.command", {}).get("argv", []))
@@ -438,14 +438,14 @@ def test_firewall_policy_defaults_tasks_and_shell_reporting() -> None:
     assert _task("SEC-161")["ansible.builtin.lineinfile"]["path"] == "/etc/default/ufw"
     assert _task("SEC-170")["ansible.builtin.lineinfile"]["regexp"] == "^LogDenied="
     target = _task("SEC-172")["ansible.posix.firewalld"]["target"]
-    assert "_secopt_firewall_zone_target" in target
+    assert "_baseline_security_opt_firewall_zone_target" in target
     assert _task("SEC-172")["notify"] == "Reload firewalld"
     assert any(
-        str(task.get("name", "")).startswith("Report stale UFW allow rules")
+        str(task.get("name", "")).startswith("[SEC-212] Report stale UFW allow rules")
         for task in ALL_TASKS
     )
     assert any(
-        str(task.get("name", "")).startswith("Report stale firewalld rules")
+        str(task.get("name", "")).startswith("[SEC-213] Report stale firewalld rules")
         for task in ALL_TASKS
     )
     docker_shell = str(_task("SEC-018")["ansible.builtin.shell"])
@@ -459,13 +459,13 @@ def test_fail2ban_required_mode_reports_failures_and_template_has_backend_logpat
     assert DEFAULTS["baseline_security_fail2ban_backend"] == ""
     assert DEFAULTS["baseline_security_fail2ban_logpath"] == ""
     install = _task("SEC-009")
-    assert "_secopt_fail2ban_required" in str(install["failed_when"])
+    assert "_baseline_security_opt_fail2ban_required" in str(install["failed_when"])
     service = _task("SEC-010")
-    assert "_secopt_fail2ban_required" in str(service["failed_when"])
+    assert "_baseline_security_opt_fail2ban_required" in str(service["failed_when"])
     jail = _task("SEC-015")
-    assert "_secopt_fail2ban_required" in str(jail["failed_when"])
+    assert "_baseline_security_opt_fail2ban_required" in str(jail["failed_when"])
     raw_install = _task("SEC-028")
-    assert "_secopt_fail2ban_required" in str(raw_install["failed_when"])
+    assert "_baseline_security_opt_fail2ban_required" in str(raw_install["failed_when"])
     rendered = _render(
         "fail2ban-sshd.local.j2",
         **{
@@ -491,8 +491,8 @@ def test_mac_defaults_validate_modes_and_document_selinux_deviation() -> None:
     assert DEFAULTS["baseline_security_selinux_policy"] == "targeted"
     assert DEFAULTS["baseline_security_apparmor_mode"] == "enforce"
     validate = _task("SEC-180")["ansible.builtin.assert"]["that"]
-    assert any("_secopt_selinux_mode" in str(item) for item in validate)
-    assert any("_secopt_apparmor_mode" in str(item) for item in validate)
+    assert any("_baseline_security_opt_selinux_mode" in str(item) for item in validate)
+    assert any("_baseline_security_opt_apparmor_mode" in str(item) for item in validate)
     assert "enforce" in str(_task("SEC-185")["ansible.builtin.shell"])
     assert "aa-status" in str(_task("SEC-187")["ansible.builtin.shell"])
     assert "AppArmor kernel interface is not available" in str(_task("SEC-182")["ansible.builtin.debug"]["msg"])
@@ -503,6 +503,8 @@ def test_mac_defaults_validate_modes_and_document_selinux_deviation() -> None:
         assert "_baseline_security_apparmor_available" in str(_task(spec_id)["when"])
     assert "VARS" in globals()
     assert "_baseline_security_apparmor_available" in str(VARS)
+    selinux_warning = _task("SEC-215")
+    assert "baseline_security_selinux_result is failed" in str(selinux_warning["when"])
     assert "'available' in" not in str(MAIN)
     ops = (ROOT / "docs" / "security-operations.md").read_text(encoding="utf-8")
     assert "DEV-001" in ops and "policy-deviations.yml" in ops and "standards.lock.yml" in ops
@@ -570,12 +572,13 @@ def test_rsyslog_remote_tls_render_secret_handling_and_validation() -> None:
     assert "baseline_security_rsyslog_remote_client_key" in template
     assert _task("SEC-191")["ansible.builtin.file"]["state"] == "absent"
     assert "rsyslogd -N1" in str(_task("SEC-193")["ansible.builtin.shell"])
-    assert "_secopt_rsyslog_remote_enabled" in str(_task("SEC-192"))
+    assert "_baseline_security_opt_rsyslog_remote_enabled" in str(_task("SEC-192"))
     gnutls_task = next(
         task for task in ALL_TASKS
         if task.get("ansible.builtin.package", {}).get("name") == "rsyslog-gnutls"
     )
-    assert "_secopt_rsyslog_remote_tls" in str(gnutls_task["when"])
+    assert gnutls_task["name"].startswith("[SEC-214]")
+    assert "_baseline_security_opt_rsyslog_remote_tls" in str(gnutls_task["when"])
     assert "__BASELINE_RSYSLOG_RESTART_REQUIRED__" in str(_task("SEC-193")["changed_when"])
     assert _task("SEC-193")["notify"] == "Restart rsyslog"
     restart = next(item for item in HANDLERS if item["name"] == "Restart rsyslog")
@@ -613,7 +616,7 @@ def test_auditd_required_config_policy_and_immutable_option() -> None:
     assert DEFAULTS["baseline_security_audit_disk_full_action"] == "halt"
     assert DEFAULTS["baseline_security_audit_max_log_file_action"] == "rotate"
     assert _task("SEC-200")["ansible.builtin.package"]["name"] == "{{ _baseline_security_audit_package }}"
-    assert "_secopt_auditd_required" in str(_task("SEC-200")["when"])
+    assert "_baseline_security_opt_auditd_required" in str(_task("SEC-200")["when"])
     policy = _task("SEC-204")["loop"]
     keys = {item["key"] for item in policy}
     assert {
@@ -628,16 +631,17 @@ def test_auditd_required_config_policy_and_immutable_option() -> None:
     } <= keys
     assert "local_events" not in keys
     local_events = next(task for task in AUDIT if task.get("register") == "baseline_security_auditd_local_events_result")
+    assert local_events["name"].startswith("[SEC-209]")
     assert local_events["notify"] == "Warn that auditd local_events requires restart or reboot"
     assert "Reload auditd" not in str(local_events["notify"])
     local_handler = next(item for item in HANDLERS if item["name"] == "Warn that auditd local_events requires restart or reboot")
     assert "restart" in local_handler["ansible.builtin.debug"]["msg"].lower() or "reboot" in local_handler["ansible.builtin.debug"]["msg"].lower()
-    assert "_secopt_auditd_required" in str(_task("SEC-203")["when"])
-    assert "_secopt_auditd_required" in str(_task("SEC-013")["failed_when"])
+    assert "_baseline_security_opt_auditd_required" in str(_task("SEC-203")["when"])
+    assert "_baseline_security_opt_auditd_required" in str(_task("SEC-013")["failed_when"])
     assert _task("SEC-205")["ansible.builtin.debug"]["msg"]
     assert _task("SEC-207")["ansible.builtin.debug"]["msg"]
     reload_handler = next(item for item in HANDLERS if item["name"] == "Reload auditd")
-    assert "_secopt_auditd_required" in str(reload_handler["failed_when"])
+    assert "_baseline_security_opt_auditd_required" in str(reload_handler["failed_when"])
 
 
 NEW_SPEC_IDS = (
@@ -659,7 +663,7 @@ def test_all_new_spec_ids_are_documented() -> None:
 def test_raw_auditd_install_runs_when_required() -> None:
     task = _task("SEC-208")
     assert "raw_yum_cmd" in str(task["ansible.builtin.raw"])
-    assert "_secopt_auditd_required" in str(task["when"])
+    assert "_baseline_security_opt_auditd_required" in str(task["when"])
 
 
 def test_audit_probe_separates_kernel_lock_state_from_rule_list() -> None:
@@ -692,6 +696,6 @@ def test_compliance_datastream_glob_is_restricted_to_target_distro_and_version()
 def test_docs_cover_crypto_policy_selinux_sudo_and_mtls_key_path() -> None:
     ops = (ROOT / "docs" / "security-operations.md").read_text(encoding="utf-8")
     assert "정책 적용도 경고도 없고" in ops
-    assert "모듈 실패가 태스크 실패로 표시되지 않고" in ops
+    assert "SEC-215" in ops and "경고를 남겨" in ops
     assert "baseline_security_sudo_require_password=false" in ops
     assert "키 파일의 경로" in ops and "rsyslog-gnutls" in ops

@@ -77,7 +77,7 @@ def _resolve_aliases(ctx: dict[str, object]) -> dict[str, object]:
     out = dict(ctx)
     resolved = out.get("_baseline_access_security_options") or out.get("baseline_resolved_settings") or {}
     for alias, definition in VARS.items():
-        if not isinstance(alias, str) or not alias.startswith("_accopt_"):
+        if not isinstance(alias, str) or not alias.startswith("_baseline_access_security_opt_"):
             continue
         match = re.search(r"\.get\('([^']+)'", str(definition))
         if not match:
@@ -177,12 +177,12 @@ def test_access_derived_settings_prefer_resolved_options() -> None:
     }
     expression = VARS["_baseline_access_security_ca_active"].strip().removeprefix("{{").removesuffix("}}")
     assert env.compile_expression(expression)(**_resolve_aliases(ctx)) is False
-    alias_expr = str(VARS["_accopt_ssh_ca_public_key"]).strip().removeprefix("{{").removesuffix("}}")
+    alias_expr = str(VARS["_baseline_access_security_opt_ssh_ca_public_key"]).strip().removeprefix("{{").removesuffix("}}")
     alias_value = env.compile_expression(alias_expr)(
         _baseline_access_security_options={"baseline_access_security_ssh_ca_public_key": "resolved-key"},
         baseline_access_security_ssh_ca_public_key=CA_KEY,
     )
     assert alias_value == "resolved-key"
     task = next(t for t in TASKS if t["name"].startswith("[ACC-004]"))
-    content = env.from_string(task["ansible.builtin.copy"]["content"]).render(_accopt_ssh_ca_public_key=alias_value)
+    content = env.from_string(task["ansible.builtin.copy"]["content"]).render(_baseline_access_security_opt_ssh_ca_public_key=alias_value)
     assert content.strip() == "resolved-key"

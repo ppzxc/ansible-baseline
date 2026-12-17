@@ -54,3 +54,25 @@ OPTIONS = {
     "baseline_common_node": "H",
     "baseline_common_custom_environment": "H",
 }
+
+# ENV로 받을 때 JSON 문자열을 해석할 구조형 옵션의 타입.
+STRUCTURED = {
+    "baseline_common_os_support_matrix": "dict",
+    "baseline_common_mount_options": "dict",
+    "baseline_common_sysctl_settings": "dict",
+    "baseline_common_sysctl_hardening_settings": "dict",
+    "baseline_common_sysctl_ipv6_settings": "dict",
+    "baseline_common_sysctl_extra_settings": "dict",
+    "baseline_common_node": "dict",
+    "baseline_common_custom_environment": "dict",
+    "baseline_common_required_partitions": "list",
+    "baseline_common_packages": "list",
+    "baseline_common_removed_packages": "list",
+    "baseline_common_disabled_services": "list",
+    "baseline_common_ntp_pools": "list",
+    "baseline_common_ntp_servers": "list",
+    "baseline_common_accounts": "list",
+    "baseline_common_removed_users": "list",
+    "baseline_common_kernel_modules_blacklist": "list",
+    "baseline_common_aliases": "list",
+}

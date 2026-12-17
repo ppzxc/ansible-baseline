@@ -30,6 +30,11 @@ def _norm_port(value) -> str:
     return text
 
 
+def _norm_port_pair(value) -> tuple[str, str]:
+    port, proto = _norm_port(value).split("/", 1)
+    return port, proto
+
+
 def _norm_source(value) -> str:
     text = str(value).strip()
     try:
@@ -165,12 +170,8 @@ def parse_ufw_added(stdout: str) -> list[dict]:
             continue
         if direction == "out":
             # SEC-163 manages outgoing port rules only. ``ufw allow out 443/tcp``
-            # and ``ufw allow out to any port 443 proto tcp`` are equivalent.
-            if rest[0] == "to":
-                # Drop a destination ("to any" / "to <addr>") before looking for a port.
-                rules.extend(_ufw_port_rule(rest, direction="out"))
-            else:
-                rules.extend(_ufw_port_rule(rest, direction="out"))
+            # and ``ufw allow out to any port 443 proto tcp`` both carry the port in ``rest``.
+            rules.extend(_ufw_port_rule(rest, direction="out"))
             continue
         if rest[0] == "from":
             if len(rest) < 2:
@@ -202,7 +203,7 @@ def ufw_stale_rules(stdout: str, cfg: dict) -> list[dict]:
     ssh_port = str(cfg.get("ssh_port", 22))
     ssh_ips = [str(ip) for ip in (cfg.get("ssh_allowed_source_ips") or [])]
     want_ports = {
-        (_norm_port(port).split("/")[0], _norm_port(port).split("/")[1])
+        _norm_port_pair(port)
         for port in (cfg.get("allowed_tcp_ports") or [])
         if not (ssh_ips and str(port) == ssh_port)
     }
@@ -217,10 +218,7 @@ def ufw_stale_rules(stdout: str, cfg: dict) -> list[dict]:
         for source in rule.get("sources") or []:
             want_ingress.add((port, proto, _norm_source(source)))
 
-    want_outgoing = {
-        (_norm_port(port).split("/")[0], _norm_port(port).split("/")[1])
-        for port in (cfg.get("allowed_outgoing_tcp_ports") or [])
-    }
+    want_outgoing = {_norm_port_pair(port) for port in (cfg.get("allowed_outgoing_tcp_ports") or [])}
 
     stale: list[dict] = []
     for rule in parse_ufw_added(stdout):

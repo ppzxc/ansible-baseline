@@ -62,6 +62,8 @@ def test_playbook_has_no_default_insecure_host_key_flags() -> None:
     assert "StrictHostKeyChecking=no" not in PLAYBOOK
     assert "UserKnownHostsFile=/dev/null" not in PLAYBOOK
     assert "host_key_args" in PLAYBOOK
+    assert "baseline_resolved_settings" in PLAYBOOK
+    assert "baseline_access_security_host_key_verification" in PLAYBOOK
     assert "Write the temporary known_hosts file on the controller" in PLAYBOOK
 
 

@@ -166,3 +166,10 @@
 | [SEC-206] | Warn that logging hardening options are not applied on the raw path (raw) | unit |
 | [SEC-207] | Warn that firewall pruning, policy shell tasks and IPv6 policy are not applied on the raw path (raw) | unit |
 | [SEC-208] | Install auditd when required (raw) | unit |
+| [SEC-209] | Configure auditd local_events (startup-only) | unit |
+| [SEC-210] | Ensure the compliance evidence directory exists on the controller | unit |
+| [SEC-211] | Remove the AIDE periodic check schedule when disabled | unit |
+| [SEC-212] | Report stale UFW allow rules before removal | unit |
+| [SEC-213] | Report stale firewalld rules before removal | unit |
+| [SEC-214] | Ensure the rsyslog GnuTLS driver package is installed when TLS is enabled | unit |
+| [SEC-215] | Warn that SELinux could not be applied | unit |

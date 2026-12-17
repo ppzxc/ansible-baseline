@@ -30,7 +30,7 @@
 ## 4. MAC(SELinux/AppArmor) (S10)
 
 - RHEL/Rocky 계열 SELinux 기본값은 조직 정책으로 `permissive`를 유지한다. 이는 CIS 1.6.1/STIG 기대값 `enforcing`과 다른 승인 편차 `DEV-001`이며, `docs/policy-deviations.yml`과 표준 잠금표 `docs/standards.lock.yml`의 플랫폼·프로파일 절차에 따라 관리한다. `enforcing`은 호스트·역할 옵션 `baseline_security_selinux_mode=enforcing`으로 선택하며, 전환 전에 정책 위반 로그와 워크로드 호환성을 확인한다.
-- SELinux 정책 기본은 `targeted`다. `SEC-011`은 `ansible.posix.selinux` 모듈 실패를 `baseline_security_live=true`이고 `--check`가 아닐 때만 태스크 실패로 처리한다. `baseline_security_live=false`(컨테이너 등)나 `--check`에서는 모듈 실패가 태스크 실패로 표시되지 않고 별도 기록 단계도 없으므로, 미적용 여부는 live 모드 실행이나 모듈 결과로 직접 확인해야 한다.
+- SELinux 정책 기본은 `targeted`다. `SEC-011`은 `ansible.posix.selinux` 모듈 실패를 `baseline_security_live=true`이고 `--check`가 아닐 때만 태스크 실패로 처리한다. `baseline_security_live=false`(컨테이너 등)나 `--check`에서 모듈이 실패하면 `SEC-215`가 경고를 남겨 미적용 상태가 조용히 숨지 않게 한다. 경고가 보이면 live 모드 실행 또는 모듈 결과로 직접 확인한다.
 - Debian/Ubuntu는 `baseline_security_apparmor_mode`(`enforce`/`complain`/`disabled`, 기본 `enforce`)로 AppArmor 프로필 모드를 적용·검증한다. 커널 인터페이스(`/sys/module/apparmor/parameters/enabled`) probe는 trim한 값이 정확히 `available`일 때만 적용하고, `unavailable`인 컨테이너는 경고를 남기고 적용하지 않는다. `aa-status --complaining`/`--enforced`는 숫자 개수만 0 초과로 판단하며 조회 실패나 비숫자 출력은 실패로 처리한다.
 - MAC 거부 이벤트는 별도 감사 키를 추가하지 않는다. SELinux AVC/AppArmor DENIED 메시지는 현재 auditd/journald(syslog/auth)가 수집하는 커널 감사·저널 범위에서 호스트 로그로 확인하며, 고정 Audit Watch Key 표(`docs/spec/audit-watch-keys.md`)는 변경하지 않는다. 별도 알림이 필요하면 예외 등록부와 중앙 로그 수집 정책에서 다룬다.
 

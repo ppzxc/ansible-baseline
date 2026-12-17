@@ -14,7 +14,7 @@
   register: baseline_security_integrity_suid
   changed_when: false
   check_mode: false
-  when: _secopt_integrity_check_enabled | bool
+  when: _baseline_security_opt_integrity_check_enabled | bool
 
 - name: "[SEC-121] Check for world-writable files (read-only)"
   ansible.builtin.shell: >-
@@ -27,7 +27,7 @@
   register: baseline_security_integrity_world_writable
   changed_when: false
   check_mode: false
-  when: _secopt_integrity_check_enabled | bool
+  when: _baseline_security_opt_integrity_check_enabled | bool
 
 - name: "[SEC-122] Inventory file capabilities (read-only)"
   ansible.builtin.shell: |
@@ -44,18 +44,19 @@
   register: baseline_security_integrity_capabilities
   changed_when: false
   check_mode: false
-  when: _secopt_integrity_check_enabled | bool
+  when: _baseline_security_opt_integrity_check_enabled | bool
 
 - name: "[SEC-123] Verify package integrity with rpm -Va or debsums (read-only)"
   ansible.builtin.shell: |
     set -u
+    errfile=$(mktemp)
     if [ -x /usr/bin/rpm ] || [ -x /bin/rpm ]; then
-      rpm -Va 2>/dev/null
+      rpm -Va 2>"$errfile"
       rc=$?
       printf '__BASELINE_PACKAGE_VERIFY_TOOL__=rpm\n'
       printf '__BASELINE_PACKAGE_VERIFY_RC__=%s\n' "$rc"
     elif command -v debsums >/dev/null 2>&1; then
-      debsums -c 2>/dev/null
+      debsums -c 2>"$errfile"
       rc=$?
       printf '__BASELINE_PACKAGE_VERIFY_TOOL__=debsums\n'
       printf '__BASELINE_PACKAGE_VERIFY_RC__=%s\n' "$rc"
@@ -63,12 +64,16 @@
       printf '__PACKAGE_VERIFY_UNAVAILABLE__\n'
       printf '__BASELINE_PACKAGE_VERIFY_RC__=127\n'
     fi
+    if [ -s "$errfile" ]; then
+      printf '__BASELINE_PACKAGE_VERIFY_STDERR__=1\n'
+    fi
+    rm -f "$errfile"
   args:
     executable: /bin/sh
   register: baseline_security_integrity_packages
   changed_when: false
   check_mode: false
-  when: _secopt_integrity_check_enabled | bool
+  when: _baseline_security_opt_integrity_check_enabled | bool
 
 - name: "[SEC-124] Report integrity inventory findings"
   ansible.builtin.set_fact:
@@ -99,18 +104,21 @@
         | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_RC__=([0-9]+)$') | first) | default('', true) }}
       package_verify_error: >-
         {{ (not ('__PACKAGE_VERIFY_UNAVAILABLE__' in (baseline_security_integrity_packages.stdout_lines | default([]))))
-        and ((baseline_security_integrity_packages.stdout | default('')
-        | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_RC__=([0-9]+)$') | first) | default('', true)) not in ['', '0'] }}
+        and ('__BASELINE_PACKAGE_VERIFY_STDERR__=1' in (baseline_security_integrity_packages.stdout_lines | default([]))
+        or (((baseline_security_integrity_packages.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_RC__=([0-9]+)$') | first) | default('', true)) not in ['', '0']
+        and ((baseline_security_integrity_packages.stdout_lines | default([])
+        | reject('match', '^__') | list | length) == 0))) }}
       package_verify_unavailable: >-
         {{ '__PACKAGE_VERIFY_UNAVAILABLE__' in (baseline_security_integrity_packages.stdout_lines | default([])) }}
-  when: _secopt_integrity_check_enabled | bool
+  when: _baseline_security_opt_integrity_check_enabled | bool
 
 - name: "[SEC-125] Install AIDE"
   ansible.builtin.package:
     name: aide
     state: present
   when:
-    - _secopt_aide_enabled | bool
+    - _baseline_security_opt_aide_enabled | bool
     - not (ansible_check_mode | default(false))
 
 - name: "[SEC-126] Create the AIDE database directory"
@@ -120,7 +128,7 @@
     owner: root
     group: root
     mode: "0700"
-  when: _secopt_aide_enabled | bool
+  when: _baseline_security_opt_aide_enabled | bool
 
 - name: "[SEC-127] Initialize the AIDE baseline database after all baseline changes"
   ansible.builtin.shell: |
@@ -142,7 +150,7 @@
     executable: /bin/sh
     creates: /var/lib/aide/aide.db.gz
   when:
-    - _secopt_aide_enabled | bool
+    - _baseline_security_opt_aide_enabled | bool
     - not (ansible_check_mode | default(false))
 
 - name: "[SEC-128] Deploy the AIDE periodic check schedule"
@@ -152,18 +160,18 @@
     group: root
     mode: "0644"
     content: |
-      {%- set schedule = '17 4 * * *' if _secopt_aide_schedule == 'daily' else '17 4 * * 0' -%}
+      {%- set schedule = '17 4 * * *' if _baseline_security_opt_aide_schedule == 'daily' else '17 4 * * 0' -%}
       # Managed by Ansible - baseline AIDE integrity check
       SHELL=/bin/sh
       PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       {{ schedule }} root /usr/sbin/aide --check -c {{ _baseline_security_aide_config }} >/var/log/aide-check.log 2>&1 || logger -t baseline-aide "AIDE failed"
-  when: _secopt_aide_enabled | bool
+  when: _baseline_security_opt_aide_enabled | bool
 
-- name: Remove the AIDE periodic check schedule when disabled
+- name: "[SEC-211] Remove the AIDE periodic check schedule when disabled"
   ansible.builtin.file:
     path: /etc/cron.d/baseline-aide
     state: absent
-  when: not (_secopt_aide_enabled | bool)
+  when: not (_baseline_security_opt_aide_enabled | bool)
 
 - name: "[SEC-129] Show the integrity and AIDE summary"
   ansible.builtin.debug:
@@ -180,5 +188,5 @@
       package-verify-error={{ _baseline_security_integrity_report.package_verify_error }},
       getcap-missing={{ _baseline_security_integrity_report.getcap_missing }},
       package-verify-unavailable={{ _baseline_security_integrity_report.package_verify_unavailable }},
-      aide={{ _secopt_aide_enabled | bool }}
-  when: _secopt_integrity_check_enabled | bool
+      aide={{ _baseline_security_opt_aide_enabled | bool }}
+  when: _baseline_security_opt_integrity_check_enabled | bool

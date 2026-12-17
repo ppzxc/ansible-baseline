@@ -73,6 +73,9 @@ def test_integrity_queries_preserve_exit_status_and_do_not_swallow_errors() -> N
     assert "__BASELINE_GETCAP_RC__" in getcap_shell
     assert "__BASELINE_PACKAGE_VERIFY_RC__" in package_shell
     assert "__BASELINE_PACKAGE_VERIFY_TOOL__" in package_shell
+    assert "__BASELINE_PACKAGE_VERIFY_STDERR__" in package_shell
+    report = _task("SEC-124")["ansible.builtin.set_fact"]["_baseline_security_integrity_report"]
+    assert "package_verify_error" in report
 
 
 def test_aide_is_installed_initialized_and_scheduled_idempotently() -> None:
@@ -83,7 +86,7 @@ def test_aide_is_installed_initialized_and_scheduled_idempotently() -> None:
     assert "aide --init" in init_shell and '-c "$config"' in init_shell
     schedule = _task("SEC-128")["ansible.builtin.copy"]
     assert schedule["dest"] == "/etc/cron.d/baseline-aide"
-    assert "_secopt_aide_schedule" in schedule["content"]
+    assert "_baseline_security_opt_aide_schedule" in schedule["content"]
     cron_lines = [
         line for line in str(schedule["content"]).splitlines()
         if line
@@ -95,8 +98,9 @@ def test_aide_is_installed_initialized_and_scheduled_idempotently() -> None:
     assert DEFAULTS["baseline_security_aide_enabled"] is True
     assert DEFAULTS["baseline_security_aide_schedule"] in ("daily", "weekly")
     cleanup = next(task for task in TASKS if task.get("ansible.builtin.file", {}).get("path") == "/etc/cron.d/baseline-aide")
+    assert cleanup["name"].startswith("[SEC-211]")
     assert cleanup["ansible.builtin.file"]["state"] == "absent"
-    assert "_secopt_aide_enabled" in str(cleanup["when"])
+    assert "_baseline_security_opt_aide_enabled" in str(cleanup["when"])
 
 
 def test_aide_runs_after_access_security_and_before_compliance() -> None:
@@ -112,16 +116,16 @@ def test_raw_path_warns_about_unsupported_integrity_and_aide() -> None:
     assert "integrity_check=" in warning["ansible.builtin.debug"]["msg"]
     assert "aide=" in warning["ansible.builtin.debug"]["msg"]
     assert " or " in warning["when"]
-    assert "_secopt_integrity_check_enabled" in warning["when"]
-    assert "_secopt_aide_enabled" in warning["when"]
+    assert "_baseline_security_opt_integrity_check_enabled" in warning["when"]
+    assert "_baseline_security_opt_aide_enabled" in warning["when"]
 
 
 def test_raw_auditd_missing_package_required_fails_optional_warns() -> None:
     raw_tasks = list(_walk(RAW))
     warning = next(task for task in raw_tasks if task.get("name", "").startswith("[SEC-205]"))
-    assert "_secopt_auditd_required" in str(warning["failed_when"])
+    assert "_baseline_security_opt_auditd_required" in str(warning["failed_when"])
     assert "ansible_check_mode" in str(warning["failed_when"])
-    assert "_secopt_auditd_required" not in str(warning["when"])
+    assert "_baseline_security_opt_auditd_required" not in str(warning["when"])
     install = next(task for task in raw_tasks if task.get("name", "").startswith("[SEC-208]"))
-    assert "_secopt_auditd_required" in str(install["when"])
+    assert "_baseline_security_opt_auditd_required" in str(install["when"])
     assert "raw_yum_cmd" in str(install["ansible.builtin.raw"])

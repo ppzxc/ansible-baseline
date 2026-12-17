@@ -16,3 +16,9 @@ OPTIONS = {
     "baseline_access_security_boundary_target_port": "H",
     "baseline_access_security_boundary_worker_tags": "H",
 }
+
+# ENV로 받을 때 JSON 문자열을 해석할 구조형 옵션의 타입.
+STRUCTURED = {
+    "baseline_access_security_allowed_principals": "list",
+    "baseline_access_security_boundary_worker_tags": "list",
+}

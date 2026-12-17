@@ -138,3 +138,30 @@ OPTIONS = {
     "baseline_security_aide_enabled": "E",
     "baseline_security_aide_schedule": "E",
 }
+
+# ENV로 받을 때 JSON 문자열을 해석할 구조형 옵션의 타입.
+STRUCTURED = {
+    "baseline_security_audit_watch_key_paths": "dict",
+    "baseline_security_ssh_allow_groups": "list",
+    "baseline_security_ssh_allowed_source_ips": "list",
+    "baseline_security_ssh_source_allowed": "list",
+    "baseline_security_firewall_drop_unbind_interfaces": "list",
+    "baseline_security_firewall_allowed_tcp_ports": "list",
+    "baseline_security_firewall_allowed_services": "list",
+    "baseline_security_firewall_internal_subnets": "list",
+    "baseline_security_firewall_internal_ports": "list",
+    "baseline_security_firewall_dmz_ports": "list",
+    "baseline_security_firewall_monitoring_subnets": "list",
+    "baseline_security_firewall_ingress_rules": "list",
+    "baseline_security_firewall_allowed_outgoing_tcp_ports": "list",
+    "baseline_security_admin_subnets": "list",
+    "baseline_security_sudo_nopasswd_accounts": "list",
+    "baseline_security_audit_watch_paths": "list",
+    "baseline_security_audit_container_config_paths": "list",
+    "baseline_security_audit_config_watch_paths": "list",
+    "baseline_security_audit_syslog_watch_paths": "list",
+    "baseline_security_audit_firewall_watch_paths": "list",
+    "baseline_security_audit_ssh_key_accounts": "list",
+    "baseline_security_audit_evidence_watch_paths": "list",
+    "baseline_security_exceptions": "list",
+}

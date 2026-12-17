@@ -90,6 +90,15 @@
 | [COMMON-092] | Remove legacy packages (raw) | unit |
 | [COMMON-093] | Disable unnecessary services (raw) | unit |
 | [COMMON-094] | Configure the kernel module blacklist via write-temp/validate/move (raw) | unit |
+| [COMMON-095] | Guard root password locking against the current su promotion | unit |
+| [COMMON-096] | Guard the password-required sudo policy against current-run lockout | unit |
+| [COMMON-097] | Install libpam-pwquality before changing the PAM stack (Debian) | unit |
+| [COMMON-098] | Read the PAM authentication stack (Debian) | unit |
+| [COMMON-099] | Ensure the faillock preauth and failure steps in common-auth (Debian) | unit |
+| [COMMON-100] | Probe the managed core dump limit file (raw) | unit |
+| [COMMON-101] | Apply the managed core dump limit (raw) | unit |
+| [COMMON-102] | Remove the managed core dump limit when disabled (raw) | unit |
+| [COMMON-103] | Guard the raw password-required sudo policy against current-run lockout | unit |
 
 ## 설치 체크리스트와 검증 경계
 

@@ -209,11 +209,15 @@
     - name: Resolve the SSH host key verification arguments
       ansible.builtin.set_fact:
         _baseline_host_key_policy: >-
-          {{ (baseline_access_security_host_key_verification | default('known_hosts'))
+          {{ (baseline_resolved_settings | default({})).get('baseline_access_security_host_key_verification',
+             baseline_access_security_host_key_verification | default('known_hosts'))
           | ppzxc.baseline.host_key_args(
-              known_hosts=baseline_access_security_known_hosts | default(''),
+              known_hosts=(baseline_resolved_settings | default({})).get('baseline_access_security_known_hosts',
+                baseline_access_security_known_hosts | default('')),
               known_hosts_path=baseline_known_hosts_path,
-              bootstrap_unverified=baseline_access_security_bootstrap_allow_unverified_host_key | default(false)) }}
+              bootstrap_unverified=(baseline_resolved_settings | default({})).get(
+                'baseline_access_security_bootstrap_allow_unverified_host_key',
+                baseline_access_security_bootstrap_allow_unverified_host_key | default(false))) }}
 
     - name: Publish the SSH host key verification arguments
       ansible.builtin.set_fact:
@@ -222,7 +226,9 @@
     - name: Write the temporary known_hosts file on the controller
       when: _baseline_host_key_policy.write_known_hosts | bool
       ansible.builtin.copy:
-        content: "{{ baseline_access_security_known_hosts }}\n"
+        content: >-
+          {{ ((baseline_resolved_settings | default({})).get('baseline_access_security_known_hosts',
+              baseline_access_security_known_hosts | default(''))) ~ '\n' }}
         dest: "{{ baseline_known_hosts_path }}"
         mode: "0600"
       delegate_to: localhost

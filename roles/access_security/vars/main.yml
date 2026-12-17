@@ -2,37 +2,37 @@
 _baseline_access_security_options: "{{ baseline_resolved_settings | default({}) }}"
 
 # 옵션의 유효 값 별칭. 설정 관문 결과 baseline_resolved_settings가 직접 변수보다 우선한다.
-_accopt_allowed_principals: >-
+_baseline_access_security_opt_allowed_principals: >-
   {{ _baseline_access_security_options.get('baseline_access_security_allowed_principals',
   baseline_access_security_allowed_principals) }}
-_accopt_bootstrap_allow_unverified_host_key: >-
+_baseline_access_security_opt_bootstrap_allow_unverified_host_key: >-
   {{ _baseline_access_security_options.get('baseline_access_security_bootstrap_allow_unverified_host_key',
   baseline_access_security_bootstrap_allow_unverified_host_key) }}
-_accopt_boundary_enabled: >-
+_baseline_access_security_opt_boundary_enabled: >-
   {{ _baseline_access_security_options.get('baseline_access_security_boundary_enabled', baseline_access_security_boundary_enabled) }}
-_accopt_boundary_metadata_path: >-
+_baseline_access_security_opt_boundary_metadata_path: >-
   {{ _baseline_access_security_options.get('baseline_access_security_boundary_metadata_path', baseline_access_security_boundary_metadata_path) }}
-_accopt_boundary_target_port: >-
+_baseline_access_security_opt_boundary_target_port: >-
   {{ _baseline_access_security_options.get('baseline_access_security_boundary_target_port', baseline_access_security_boundary_target_port) }}
-_accopt_boundary_target_type: >-
+_baseline_access_security_opt_boundary_target_type: >-
   {{ _baseline_access_security_options.get('baseline_access_security_boundary_target_type', baseline_access_security_boundary_target_type) }}
-_accopt_boundary_worker_tags: >-
+_baseline_access_security_opt_boundary_worker_tags: >-
   {{ _baseline_access_security_options.get('baseline_access_security_boundary_worker_tags', baseline_access_security_boundary_worker_tags) }}
-_accopt_enabled: >-
+_baseline_access_security_opt_enabled: >-
   {{ _baseline_access_security_options.get('baseline_access_security_enabled', baseline_access_security_enabled) }}
-_accopt_host_key_verification: >-
+_baseline_access_security_opt_host_key_verification: >-
   {{ _baseline_access_security_options.get('baseline_access_security_host_key_verification', baseline_access_security_host_key_verification) }}
-_accopt_known_hosts: >-
+_baseline_access_security_opt_known_hosts: >-
   {{ _baseline_access_security_options.get('baseline_access_security_known_hosts', baseline_access_security_known_hosts) }}
-_accopt_principals_dir: >-
+_baseline_access_security_opt_principals_dir: >-
   {{ _baseline_access_security_options.get('baseline_access_security_principals_dir', baseline_access_security_principals_dir) }}
-_accopt_ssh_ca_enabled: >-
+_baseline_access_security_opt_ssh_ca_enabled: >-
   {{ _baseline_access_security_options.get('baseline_access_security_ssh_ca_enabled', baseline_access_security_ssh_ca_enabled) }}
-_accopt_ssh_ca_path: >-
+_baseline_access_security_opt_ssh_ca_path: >-
   {{ _baseline_access_security_options.get('baseline_access_security_ssh_ca_path', baseline_access_security_ssh_ca_path) }}
-_accopt_ssh_ca_public_key: >-
+_baseline_access_security_opt_ssh_ca_public_key: >-
   {{ _baseline_access_security_options.get('baseline_access_security_ssh_ca_public_key', baseline_access_security_ssh_ca_public_key) }}
-_accopt_baseline_common_accounts: >-
+_baseline_access_security_opt_baseline_common_accounts: >-
   {{ _baseline_access_security_options.get('baseline_common_accounts', baseline_common_accounts) }}
 
 
@@ -41,7 +41,7 @@ _accopt_baseline_common_accounts: >-
 _baseline_access_security_legacy_ssh: >-
   {{ ansible_facts['distribution'] | default('') == 'CentOS' and ansible_facts['distribution_major_version'] | default('0') | int <= 6 }}
 _baseline_access_security_ca_active: >-
-  {{ _accopt_enabled | bool and _accopt_ssh_ca_enabled | bool
-  and _accopt_ssh_ca_public_key | length > 0 and not _baseline_access_security_legacy_ssh | bool }}
+  {{ _baseline_access_security_opt_enabled | bool and _baseline_access_security_opt_ssh_ca_enabled | bool
+  and _baseline_access_security_opt_ssh_ca_public_key | length > 0 and not _baseline_access_security_legacy_ssh | bool }}
 _baseline_access_security_boundary_active: >-
-  {{ _accopt_enabled | bool and _accopt_boundary_enabled | bool }}
+  {{ _baseline_access_security_opt_enabled | bool and _baseline_access_security_opt_boundary_enabled | bool }}

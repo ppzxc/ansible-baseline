@@ -57,7 +57,7 @@ def test_compliance_audit_runs_read_only_commands_and_reports_missing_tool() -> 
 def test_compliance_evidence_is_written_on_the_controller() -> None:
     evidence = _task("SEC-115")
     assert evidence["delegate_to"] == "localhost"
-    directory = next(task for task in TASKS if task.get("name") == "Ensure the compliance evidence directory exists on the controller")
+    directory = next(task for task in TASKS if task.get("name", "").startswith("[SEC-210]"))
     assert directory["delegate_to"] == "localhost"
     assert directory["ansible.builtin.file"]["state"] == "directory"
     assert TASKS.index(directory) < TASKS.index(evidence)
@@ -93,3 +93,4 @@ def test_exception_validation_is_always_reported() -> None:
     preview = (ROOT / "playbooks" / "baseline_preview.yml").read_text(encoding="utf-8")
     assert "Show the host exceptions and approved policy deviations" in preview
     assert "policy-deviations.yml" in preview
+    assert "baseline_resolved_settings" in preview

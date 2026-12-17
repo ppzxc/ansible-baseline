@@ -49,7 +49,7 @@ uv run ansible-playbook site.yml -e target_hosts=host-a
 
 ### sudo 실패
 
-- 관리자 sudo는 기본 비밀번호 재인증이다. 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다. 적용 전 가드는 현재 접속 계정의 sudoers가 비밀번호 재인증으로 바뀌는데 승격 비밀번호가 비어 있으면 중단한다. 현재 접속 계정을 `baseline_security_sudo_nopasswd_accounts`에 넣거나 OpenBao 승격 Credential에 비밀번호를 설정한다.
+- 관리자 sudo는 기본 비밀번호 재인증이다. 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다. 일반 경로와 raw 경로 모두 적용 전 가드가 현재 접속 계정의 sudoers가 비밀번호 재인증으로 바뀌는데 승격 비밀번호가 비어 있으면 중단한다. 현재 접속 계정을 `baseline_security_sudo_nopasswd_accounts`에 넣거나 OpenBao 승격 Credential에 비밀번호를 설정한다.
 - `su` 승격을 쓰는 호스트는 root 비밀번호를 잠그면(`baseline_common_lock_root_account=true`) 다음 승격이 실패한다. 가드가 이를 막으므로 sudo 승격으로 바꾸거나 승인된 예외로 `baseline_common_lock_root_account=false`를 둔다.
 - sudoers 조각은 `visudo -cf`로 검증된 뒤에만 교체된다. 실패하면 기존 파일이 유지된다. `/etc/sudoers.d/90-<계정>`과 `/etc/sudoers.d/99-security-policy`를 확인한다.
 - `su` 제한과 sudoers 하드닝 옵션은 `docs/baseline-options.md` S05b를 본다.

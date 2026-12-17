@@ -124,6 +124,32 @@
         - item.state | default('present') != 'absent'
         - item.sudo | default(item.tier | default('user') == 'admin') | bool
 
+    - name: "[COMMON-103] Guard the raw password-required sudo policy against current-run lockout"
+      vars:
+        _baseline_common_actor: "{{ ansible_user | default('') | string | trim }}"
+        _baseline_common_become_password_present: >-
+          {%- set pw = ansible_become_password | default('', true) | string -%}
+          {{ pw not in ['', 'None'] and not pw.startswith('__omit_place_holder__') }}
+        _baseline_common_nopasswd_accounts: >-
+          {{ _baseline_common_options.get('baseline_security_sudo_nopasswd_accounts',
+          baseline_security_sudo_nopasswd_accounts) | default([]) }}
+      ansible.builtin.assert:
+        that:
+          - >-
+            not (_baseline_common_actor | ppzxc.baseline.sudo_lockout_required(
+              _baseline_common_accounts,
+              _baseline_common_nopasswd_accounts,
+              _baseline_common_options.get('baseline_security_sudo_require_password',
+              baseline_security_sudo_require_password) | default(true) | bool,
+              _baseline_common_become_password_present | bool))
+        fail_msg: >-
+          현재 접속 계정({{ _baseline_common_actor }})의 sudoers가 비밀번호 재인증으로 바뀌지만
+          승격 비밀번호가 없어 raw 실행 중 접근이 끊깁니다. baseline_security_sudo_nopasswd_accounts에
+          이 계정을 명시하거나 OpenBao 승격 Credential에 비밀번호를 비우지 말고,
+          승인된 예외라면 baseline_security_sudo_require_password=false를 사용하십시오.
+        quiet: true
+      when: not (ansible_check_mode | default(false))
+
     - name: "[COMMON-030] Configure passwordless sudo via write-temp/validate/move (raw)"
       vars:
         _nopasswd: >-
@@ -218,14 +244,14 @@
         _baseline_common_raw_limits_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
       failed_when: _baseline_common_raw_limits_push.rc | default(0) != 0
 
-    - name: Probe the managed core dump limit file (raw)
+    - name: "[COMMON-100] Probe the managed core dump limit file (raw)"
       ansible.builtin.raw: "{{ '/etc/security/limits.d/99-core.conf' | ppzxc.baseline.raw_probe_cmd }}"
       register: _baseline_common_raw_core_probe
       changed_when: false
       failed_when: false
       when: _baseline_common_options.get('baseline_common_disable_core_dumps', baseline_common_disable_core_dumps) | bool
 
-    - name: Apply the managed core dump limit (raw)
+    - name: "[COMMON-101] Apply the managed core dump limit (raw)"
       vars:
         _content: "* hard core 0\n"
       ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/security/limits.d/99-core.conf', 'root', 'root', '0644', 'true') }}"
@@ -235,7 +261,7 @@
       failed_when: _baseline_common_raw_core_push.rc | default(0) != 0
       when: _baseline_common_options.get('baseline_common_disable_core_dumps', baseline_common_disable_core_dumps) | bool
 
-    - name: Remove the managed core dump limit when disabled (raw)
+    - name: "[COMMON-102] Remove the managed core dump limit when disabled (raw)"
       ansible.builtin.raw: "{{ '/etc/security/limits.d/99-core.conf' | ppzxc.baseline.raw_rm_cmd }}"
       register: _baseline_common_raw_core_remove
       changed_when: _baseline_common_raw_core_remove.stdout | default('') | ppzxc.baseline.raw_changed
@@ -374,7 +400,8 @@
         _content: "{{ lookup('ansible.builtin.template', 'chrony.conf.j2') }}"
         _nts_guard: >-
           {{ ('' | ppzxc.baseline.raw_chrony_nts_guard_cmd ~ ' && ')
-          if baseline_common_ntp_nts_enabled | bool else '' }}
+          if _baseline_common_options.get('baseline_common_ntp_nts_enabled',
+          baseline_common_ntp_nts_enabled) | bool else '' }}
       ansible.builtin.raw: >-
         {{ _nts_guard }}{{ _content | ppzxc.baseline.raw_push_cmd('/etc/chrony.conf', 'root', 'root', '0644', 'true') }}
       register: _baseline_common_raw_chrony_push

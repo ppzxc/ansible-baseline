@@ -290,7 +290,7 @@
   loop_control:
     label: "{{ item.name }}"
 
-- name: Guard root password locking against the current su promotion
+- name: "[COMMON-095] Guard root password locking against the current su promotion"
   vars:
     _baseline_common_actor: "{{ ansible_user | default('') | string | trim }}"
     _baseline_common_become_method: "{{ ansible_become_method | default('sudo') | string | trim | lower }}"
@@ -365,39 +365,31 @@
         quiet: true
       when: not (ansible_check_mode | default(false))
 
-- name: Guard the password-required sudo policy against current-run lockout
+- name: "[COMMON-096] Guard the password-required sudo policy against current-run lockout"
   vars:
     _baseline_common_actor: "{{ ansible_user | default('') | string | trim }}"
     _baseline_common_become_password_present: >-
       {%- set pw = ansible_become_password | default('', true) | string -%}
       {{ pw not in ['', 'None'] and not pw.startswith('__omit_place_holder__') }}
-    _baseline_common_sudo_rewrites_actor: >-
-      {%- set out = namespace(value=false) -%}
-      {%- for account in _baseline_common_accounts -%}
-      {%- if account.name | default('') == _baseline_common_actor
-            and account.state | default('present') != 'absent'
-            and account.sudo | default(account.tier | default('user') == 'admin') | bool -%}
-      {%- set out.value = true -%}
-      {%- endif -%}
-      {%- endfor -%}
-      {{ out.value }}
     _baseline_common_nopasswd_accounts: >-
       {{ _baseline_common_options.get('baseline_security_sudo_nopasswd_accounts',
       baseline_security_sudo_nopasswd_accounts) | default([]) }}
   ansible.builtin.assert:
     that:
       - >-
-        not ((_baseline_common_options.get('baseline_security_sudo_require_password', baseline_security_sudo_require_password) | default(true) | bool)
-        and _baseline_common_actor not in ['', 'root']
-        and _baseline_common_sudo_rewrites_actor | bool
-        and _baseline_common_actor not in _baseline_common_nopasswd_accounts
-        and not (_baseline_common_become_password_present | bool))
+        not (_baseline_common_actor | ppzxc.baseline.sudo_lockout_required(
+          _baseline_common_accounts,
+          _baseline_common_nopasswd_accounts,
+          _baseline_common_options.get('baseline_security_sudo_require_password',
+          baseline_security_sudo_require_password) | default(true) | bool,
+          _baseline_common_become_password_present | bool))
     fail_msg: >-
       현재 접속 계정({{ _baseline_common_actor }})의 sudoers가 비밀번호 재인증으로 바뀌지만
       승격 비밀번호가 없어 실행 중 접근이 끊깁니다. baseline_security_sudo_nopasswd_accounts에
       이 계정을 명시하거나 OpenBao 승격 Credential에 비밀번호를 넣으십시오. 승인된 예외라면
       baseline_security_sudo_require_password=false를 사용하십시오.
     quiet: true
+  when: not (ansible_check_mode | default(false))
 
 - name: "[COMMON-014] Configure passwordless sudo for admin accounts"
   vars:
@@ -500,7 +492,7 @@
       baseline_common_pam_password_remember) }}
   when: ansible_facts['os_family'] == "Debian"
   block:
-    - name: Install libpam-pwquality before changing the PAM stack (Debian)
+    - name: "[COMMON-097] Install libpam-pwquality before changing the PAM stack (Debian)"
       ansible.builtin.apt:
         name: libpam-pwquality
         state: present
@@ -527,12 +519,12 @@
 - name: "[COMMON-085] Configure PAM faillock (Debian)"
   when: ansible_facts['os_family'] == "Debian"
   block:
-    - name: Read the PAM authentication stack (Debian)
+    - name: "[COMMON-098] Read the PAM authentication stack (Debian)"
       ansible.builtin.slurp:
         src: /etc/pam.d/common-auth
       register: _baseline_common_pam_common_auth
       check_mode: false
-    - name: Ensure the faillock preauth and failure steps in common-auth (Debian)
+    - name: "[COMMON-099] Ensure the faillock preauth and failure steps in common-auth (Debian)"
       ansible.builtin.copy:
         content: >-
           {{ _baseline_common_pam_common_auth.content | default('') | b64decode

@@ -367,8 +367,11 @@ def raw_service_disabled_cmd(name):
     )
 
 
-def raw_chrony_nts_guard_cmd(_unused=None):
-    """Fail unless the installed chrony is 4.0+ and can parse NTS directives (CentOS 7 ships 3.4)."""
+def raw_chrony_nts_guard_cmd(_piped=None):
+    """Fail unless the installed chrony is 4.0+ and can parse NTS directives (CentOS 7 ships 3.4).
+
+    The piped filter input is intentionally ignored; Ansible filters always receive the value.
+    """
     return (
         "v=\"$(chronyd --version 2>/dev/null | grep -oE '[0-9]+(\\.[0-9]+)+' | head -1)\"; "
         "if [ -z \"$v\" ]; then v=\"$(rpm -q --qf '%{VERSION}\\n' chrony 2>/dev/null | head -1)\"; fi; "

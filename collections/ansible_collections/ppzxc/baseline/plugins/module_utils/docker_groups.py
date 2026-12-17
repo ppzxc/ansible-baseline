@@ -10,13 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-
-def _truthy(value: Any) -> bool:
-    if isinstance(value, bool):
-        return value
-    if isinstance(value, str):
-        return value.strip().lower() in ("1", "true", "yes", "on")
-    return bool(value)
+from ansible_collections.ppzxc.baseline.plugins.module_utils.coercion import truthy
 
 
 def account_present(account: Any) -> bool:
@@ -28,17 +22,17 @@ def account_present(account: Any) -> bool:
 
 
 def explicit_docker_access(account: Any) -> bool:
-    return account_present(account) and _truthy(account.get("docker", False))
+    return account_present(account) and truthy(account.get("docker", False))
 
 
 def has_effective_docker_access(account: Any, require_explicit: bool = True) -> bool:
     """Whether the account is declared for the root-equivalent `docker` group."""
     if not account_present(account):
         return False
-    if _truthy(require_explicit):
-        return _truthy(account.get("docker", False))
+    if truthy(require_explicit):
+        return truthy(account.get("docker", False))
     if "docker" in account:
-        return _truthy(account.get("docker"))
+        return truthy(account.get("docker"))
     return str(account.get("tier", "user")) in ("admin", "operator")
 
 
@@ -63,7 +57,7 @@ def declared_docker_members(
         and str(account.get("name", "")) != svc
         and has_effective_docker_access(account, require_explicit)
     }
-    if _truthy(svc_in_docker) and svc:
+    if truthy(svc_in_docker) and svc:
         names.add(svc)
     return sorted(names)
 
@@ -150,7 +144,7 @@ def prune_plan(
     protected: Iterable[str] | None = ("root",),
 ) -> list[str]:
     """Undeclared docker members to remove only when pruning is enabled. Report-only otherwise."""
-    if not _truthy(enabled) or not isinstance(audit, Mapping):
+    if not truthy(enabled) or not isinstance(audit, Mapping):
         return []
     docker = audit.get("docker")
     if not isinstance(docker, Mapping):

@@ -612,3 +612,31 @@ controls:
     - CIS 4.1.2
     - NIST AU-2
     - STIG RHEL-09-653010
+  SEC-209:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653020
+  SEC-210:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-211:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-212:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-213:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-214:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-215:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010

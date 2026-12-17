@@ -5,7 +5,7 @@
   ansible.builtin.package:
     name: "{{ _baseline_security_audit_package }}"
     state: present
-  when: _secopt_auditd_required | bool
+  when: _baseline_security_opt_auditd_required | bool
 
 - name: "[SEC-201] Check whether /etc/audit/auditd.conf exists (read-only)"
   ansible.builtin.stat:
@@ -15,7 +15,7 @@
 
 - name: "[SEC-202] Check whether the audit rules directory exists (read-only)"
   ansible.builtin.stat:
-    path: "{{ _secopt_audit_rules_dir }}"
+    path: "{{ _baseline_security_opt_audit_rules_dir }}"
   register: baseline_security_audit_rules_dir_stat
   changed_when: false
 
@@ -25,17 +25,17 @@
       - baseline_security_auditd_conf_stat.stat.exists | default(false)
       - baseline_security_audit_rules_dir_stat.stat.exists | default(false)
     fail_msg: >-
-      auditd is required but /etc/audit/auditd.conf or {{ _secopt_audit_rules_dir }} is missing;
+      auditd is required but /etc/audit/auditd.conf or {{ _baseline_security_opt_audit_rules_dir }} is missing;
       check the audit package installation.
     quiet: true
   when:
-    - _secopt_auditd_required | bool
+    - _baseline_security_opt_auditd_required | bool
     - not ansible_check_mode
 
 - name: "[SEC-055] Check which audit watch paths exist"
   ansible.builtin.stat:
     path: "{{ item }}"
-  loop: "{{ _secopt_audit_watch_paths }}"
+  loop: "{{ _baseline_security_opt_audit_watch_paths }}"
   register: baseline_security_audit_watch_stat
 
 - name: "[SEC-056] Keep only existing audit watch paths"
@@ -48,7 +48,7 @@
 - name: "[SEC-090] Check which audit watch key paths exist"
   ansible.builtin.stat:
     path: "{{ item.1 }}"
-  loop: "{{ _secopt_audit_watch_key_paths | dict2items | subelements('value') }}"
+  loop: "{{ _baseline_security_opt_audit_watch_key_paths | dict2items | subelements('value') }}"
   loop_control:
     label: "{{ item.0.key }}: {{ item.1 }}"
   register: baseline_security_audit_watch_key_stat
@@ -65,7 +65,7 @@
 - name: "[SEC-100] Check which audit evidence watch paths exist"
   ansible.builtin.stat:
     path: "{{ item.path }}"
-  loop: "{{ _secopt_audit_evidence_watch_paths }}"
+  loop: "{{ _baseline_security_opt_audit_evidence_watch_paths }}"
   loop_control:
     label: "{{ item.key }}"
   register: baseline_security_audit_evidence_stat
@@ -79,7 +79,7 @@
 - name: "[SEC-012] Deploy the auditd rules"
   ansible.builtin.template:
     src: audit.rules.j2
-    dest: "{{ _secopt_audit_rules_file }}"
+    dest: "{{ _baseline_security_opt_audit_rules_file }}"
     owner: root
     group: root
     mode: "0600"
@@ -92,7 +92,7 @@
   ansible.builtin.service:
     name: auditd
     # 컨테이너와 커널 audit이 없는 호스트에서는 시작하지 않는다. auditd 유닛은 RefuseManualStop=yes다.
-    state: "{{ 'started' if _secopt_live | bool else omit }}"
+    state: "{{ 'started' if _baseline_security_opt_live | bool else omit }}"
     enabled: true
   register: baseline_security_auditd_service_result
   # --check에서 패키지 미설치 상태로 서비스 태스크를 실행하지 않는다.
@@ -100,7 +100,7 @@
   # optional 모드에서 auditd 서비스가 없는 호스트(패키지 미설치)만 건너뛴다. required 모드 실패는 드러낸다.
   failed_when: >-
     baseline_security_auditd_service_result is failed
-    and ((_secopt_auditd_required | bool)
+    and ((_baseline_security_opt_auditd_required | bool)
          or ('Could not find the requested service' not in (baseline_security_auditd_service_result.msg | default(''))))
 
 # 규칙 적재. systemd의 auditd 유닛은 서비스 재시작을 거부하므로 핸들러가 `augenrules --load`로 재시작 없이 적재한다.
@@ -132,9 +132,9 @@
       ((baseline_security_audit_loaded_probe.stdout | default('')
         | security_audit_probe_rules
         | ppzxc.baseline.audit_rules_probe_drift(baseline_security_audit_rules_declared)) | length > 0)
-      or (_secopt_audit_immutable | bool
+      or (_baseline_security_opt_audit_immutable | bool
           and (baseline_security_audit_loaded_probe.stdout | default('')
-               | security_audit_lock_drift(_secopt_audit_immutable | bool)))
+               | security_audit_lock_drift(_baseline_security_opt_audit_immutable | bool)))
   check_mode: false
   notify: Load audit rules
   when: baseline_security_audit_tools_probe.rc | default(1) == 0
@@ -169,8 +169,8 @@
     group: root
     mode: "0640"
   loop:
-    - {key: max_log_file, value: "{{ _secopt_audit_max_log_file }}"}
-    - {key: num_logs, value: "{{ _secopt_audit_num_logs }}"}
+    - {key: max_log_file, value: "{{ _baseline_security_opt_audit_max_log_file }}"}
+    - {key: num_logs, value: "{{ _baseline_security_opt_audit_num_logs }}"}
   register: baseline_security_auditd_rotation_result
   notify: Reload auditd
   when: baseline_security_auditd_conf_stat.stat.exists | default(false)
@@ -184,21 +184,21 @@
     group: root
     mode: "0640"
   loop:
-    - {key: space_left_action, value: "{{ _secopt_audit_space_left_action }}"}
-    - {key: admin_space_left_action, value: "{{ _secopt_audit_admin_space_left_action }}"}
-    - {key: max_log_file_action, value: "{{ _secopt_audit_max_log_file_action }}"}
-    - {key: disk_full_action, value: "{{ _secopt_audit_disk_full_action }}"}
-    - {key: disk_error_action, value: "{{ _secopt_audit_disk_error_action }}"}
-    - {key: flush, value: "{{ _secopt_audit_flush }}"}
-    - {key: freq, value: "{{ _secopt_audit_freq }}"}
-    - {key: log_format, value: "{{ _secopt_audit_log_format }}"}
+    - {key: space_left_action, value: "{{ _baseline_security_opt_audit_space_left_action }}"}
+    - {key: admin_space_left_action, value: "{{ _baseline_security_opt_audit_admin_space_left_action }}"}
+    - {key: max_log_file_action, value: "{{ _baseline_security_opt_audit_max_log_file_action }}"}
+    - {key: disk_full_action, value: "{{ _baseline_security_opt_audit_disk_full_action }}"}
+    - {key: disk_error_action, value: "{{ _baseline_security_opt_audit_disk_error_action }}"}
+    - {key: flush, value: "{{ _baseline_security_opt_audit_flush }}"}
+    - {key: freq, value: "{{ _baseline_security_opt_audit_freq }}"}
+    - {key: log_format, value: "{{ _baseline_security_opt_audit_log_format }}"}
   register: baseline_security_auditd_policy_result
   notify: Reload auditd
   when: baseline_security_auditd_conf_stat.stat.exists | default(false)
 
 # local_events는 auditd 시작 시에만 읽는다. HUP(reload)로는 적용되지 않으므로 별도로 기록하고
 # 변경 시 재시작/재부팅이 필요함을 핸들러로 알린다.
-- name: Configure auditd local_events (startup-only)
+- name: "[SEC-209] Configure auditd local_events (startup-only)"
   ansible.builtin.lineinfile:
     path: /etc/audit/auditd.conf
     regexp: '^\s*{{ item.key }}\s*='
@@ -207,7 +207,7 @@
     group: root
     mode: "0640"
   loop:
-    - {key: local_events, value: "{{ _secopt_audit_local_events }}"}
+    - {key: local_events, value: "{{ _baseline_security_opt_audit_local_events }}"}
   register: baseline_security_auditd_local_events_result
   notify: Warn that auditd local_events requires restart or reboot
   when: baseline_security_auditd_conf_stat.stat.exists | default(false)

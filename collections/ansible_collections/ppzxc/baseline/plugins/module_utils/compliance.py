@@ -39,19 +39,23 @@ def validate_exceptions(entries: Any, today: date | None = None) -> list[str]:
         control_value = entry.get("control")
         control = control_value.strip() if isinstance(control_value, str) and control_value.strip() else f"#{index + 1}"
         missing: list[str] = []
-        for field in ("control", "reason", "owner"):
+        expires: date | None = None
+        for field in REQUIRED_EXCEPTION_FIELDS:
             value = entry.get(field)
+            if field == "expires":
+                if not isinstance(value, str) or not value.strip():
+                    missing.append(field)
+                    continue
+                expires = _parse_date(value)
+                if expires is None:
+                    errors.append(f"예외 {control}: expires는 YYYY-MM-DD여야 합니다")
+                continue
             if not isinstance(value, str) or not value.strip():
                 missing.append(field)
-        expires_value = entry.get("expires")
-        expires = _parse_date(expires_value)
-        if expires is None:
-            missing.append("expires")
-            errors.append(f"예외 {control}: expires는 YYYY-MM-DD여야 합니다")
         if missing:
             errors.append(f"예외 {control}: 필수 필드 누락({', '.join(missing)})")
         if expires is not None and expires < current:
-            errors.append(f"예외 {control}: 만료됨({expires_value})")
+            errors.append(f"예외 {control}: 만료됨({entry.get('expires')})")
     return errors
 
 

@@ -165,15 +165,15 @@ def _candidates(accounts: list[dict]) -> dict[str, list[str]]:
     ctx["baseline_common_accounts"] = accounts
     for key, value in DEFAULTS.items():
         if key.startswith("baseline_security_") and not isinstance(value, str):
-            ctx["_secopt_" + key.removeprefix("baseline_security_")] = value
-    ctx["_secopt_baseline_common_accounts"] = accounts
+            ctx["_baseline_security_opt_" + key.removeprefix("baseline_security_")] = value
+    ctx["_baseline_security_opt_baseline_common_accounts"] = accounts
 
     def evaluate(value: str) -> list[str]:
         return ast.literal_eval(env.from_string(value).render(**ctx))
 
     ssh_accounts = evaluate(DEFAULTS["baseline_security_audit_ssh_key_accounts"])
     ctx["baseline_security_audit_ssh_key_accounts"] = ssh_accounts
-    ctx["_secopt_audit_ssh_key_accounts"] = ssh_accounts
+    ctx["_baseline_security_opt_audit_ssh_key_accounts"] = ssh_accounts
     paths = DEFAULTS["baseline_security_audit_watch_key_paths"]
     return {key: evaluate(paths[key]) for key in paths}
 

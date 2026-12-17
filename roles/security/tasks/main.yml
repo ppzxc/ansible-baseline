@@ -8,7 +8,7 @@
     contains: "(?i)^[ \\t]*({{ _baseline_security_sshd_managed_keys | join('|') }})[ \\t=]"
   register: baseline_security_sshd_dropin_files
   changed_when: false
-  when: _secopt_ssh_remove_conflicting_dropins | bool
+  when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
   tags: [ssh]
 
 - name: "[SEC-001-DROPIN] Remove conflicting sshd_config.d drop-in files"
@@ -18,7 +18,7 @@
   loop: "{{ baseline_security_sshd_dropin_files.files | default([]) }}"
   loop_control:
     label: "{{ item.path }}"
-  when: _secopt_ssh_remove_conflicting_dropins | bool
+  when: _baseline_security_opt_ssh_remove_conflicting_dropins | bool
   notify: Restart sshd
   tags: [ssh]
 
@@ -42,7 +42,7 @@
     path: /etc/ssh/sshd_config
     owner: root
     group: root
-    mode: "{{ _secopt_ssh_config_mode }}"
+    mode: "{{ _baseline_security_opt_ssh_config_mode }}"
   tags: [ssh]
 
 - name: "[SEC-152] Find SSH host keys"
@@ -94,21 +94,21 @@
     argv:
       - update-crypto-policies
       - --set
-      - "{{ _secopt_ssh_crypto_policy }}"
+      - "{{ _baseline_security_opt_ssh_crypto_policy }}"
   changed_when: true
   when:
     - ansible_facts['os_family'] == "RedHat"
-    - _secopt_ssh_crypto_policy | length > 0
+    - _baseline_security_opt_ssh_crypto_policy | length > 0
     - baseline_security_sshd_crypto_probe.stdout | default('') | trim | length > 0
-    - baseline_security_sshd_crypto_probe.stdout | default('') | trim != _secopt_ssh_crypto_policy
+    - baseline_security_sshd_crypto_probe.stdout | default('') | trim != _baseline_security_opt_ssh_crypto_policy
   tags: [ssh]
 
 - name: "[SEC-070] Validate the sshd source restriction list"
   ansible.builtin.assert:
     that:
-      - _secopt_ssh_source_allowed is sequence
-      - _secopt_ssh_source_allowed is not string
-      - _secopt_ssh_source_allowed | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$') | list | length == 0
+      - _baseline_security_opt_ssh_source_allowed is sequence
+      - _baseline_security_opt_ssh_source_allowed is not string
+      - _baseline_security_opt_ssh_source_allowed | reject('match', '^[0-9A-Fa-f:.]+(/[0-9]{1,3})?$') | list | length == 0
     fail_msg: "baseline_security_ssh_source_allowed must be a list of IP or CIDR entries."
     quiet: true
   tags: [ssh]
@@ -121,7 +121,7 @@
         path: /etc/ssh/sshd_config
         marker: "# {mark} ANSIBLE MANAGED sshd source restriction"
         block: "{{ lookup('ansible.builtin.template', 'sshd-source-restriction.conf.j2') }}"
-        state: "{{ 'present' if (_secopt_ssh_source_allowed | length > 0) else 'absent' }}"
+        state: "{{ 'present' if (_baseline_security_opt_ssh_source_allowed | length > 0) else 'absent' }}"
         validate: "/usr/sbin/sshd -t -f %s"
       notify: Restart sshd
 
@@ -131,13 +131,13 @@
           - /usr/sbin/sshd
           - -T
           - -C
-          - "addr={{ _secopt_ssh_source_guard_addr }},user=root,host=guard"
+          - "addr={{ _baseline_security_opt_ssh_source_guard_addr }},user=root,host=guard"
       register: baseline_security_ssh_guard
       changed_when: false
       failed_when: "'denyusers *' in (baseline_security_ssh_guard.stdout_lines | map('trim') | map('lower') | list)"
       when:
-        - _secopt_ssh_source_allowed | length > 0
-        - _secopt_ssh_source_guard_addr | length > 0
+        - _baseline_security_opt_ssh_source_allowed | length > 0
+        - _baseline_security_opt_ssh_source_guard_addr | length > 0
   rescue:
     - name: "[SEC-073] Remove the sshd source restriction block after a failed guard"
       ansible.builtin.blockinfile:
@@ -177,17 +177,17 @@
 
 # 2. 방화벽. firewall_unmanaged 그룹은 건드리지 않는다.
 - name: "[SEC-051] Apply the firewall unless the host is in firewall_unmanaged"
-  when: _secopt_firewall_managed | bool
+  when: _baseline_security_opt_firewall_managed | bool
   tags: [firewall]
   block:
     - name: "[SEC-160] Validate the firewall policy options"
       ansible.builtin.assert:
         that:
-          - _secopt_firewall_zone_target in ['DROP', 'REJECT']
-          - _secopt_firewall_logging in ['low', 'medium', 'high', 'off']
-          - _secopt_firewall_default_outgoing in ['allow', 'deny']
-          - _secopt_firewall_allowed_outgoing_tcp_ports is sequence
-          - _secopt_firewall_allowed_outgoing_tcp_ports is not string
+          - _baseline_security_opt_firewall_zone_target in ['DROP', 'REJECT']
+          - _baseline_security_opt_firewall_logging in ['low', 'medium', 'high', 'off']
+          - _baseline_security_opt_firewall_default_outgoing in ['allow', 'deny']
+          - _baseline_security_opt_firewall_allowed_outgoing_tcp_ports is sequence
+          - _baseline_security_opt_firewall_allowed_outgoing_tcp_ports is not string
         fail_msg: "Invalid firewall policy option value."
         quiet: true
 
@@ -209,13 +209,13 @@
       ansible.builtin.lineinfile:
         path: /etc/default/ufw
         regexp: '^IPV6='
-        line: "IPV6={{ 'yes' if (_secopt_firewall_ipv6_enabled | bool) else 'no' }}"
+        line: "IPV6={{ 'yes' if (_baseline_security_opt_firewall_ipv6_enabled | bool) else 'no' }}"
       notify: Restart ufw
       when: ansible_facts['os_family'] == "Debian"
 
     - name: "[SEC-162] Configure the UFW default outgoing policy (Debian)"
       community.general.ufw:
-        default: "{{ _secopt_firewall_default_outgoing }}"
+        default: "{{ _baseline_security_opt_firewall_default_outgoing }}"
         direction: outgoing
       when: ansible_facts['os_family'] == "Debian"
 
@@ -225,14 +225,14 @@
         port: "{{ item | string }}"
         proto: tcp
         direction: out
-      loop: "{{ _secopt_firewall_allowed_outgoing_tcp_ports }}"
+      loop: "{{ _baseline_security_opt_firewall_allowed_outgoing_tcp_ports }}"
       when:
         - ansible_facts['os_family'] == "Debian"
-        - _secopt_firewall_default_outgoing == "deny"
+        - _baseline_security_opt_firewall_default_outgoing == "deny"
 
     - name: "[SEC-164] Configure UFW logging (Debian)"
       community.general.ufw:
-        logging: "{{ _secopt_firewall_logging }}"
+        logging: "{{ _baseline_security_opt_firewall_logging }}"
       when: ansible_facts['os_family'] == "Debian"
 
     - name: "[SEC-004] Enable UFW with default deny incoming (Debian)"
@@ -265,9 +265,9 @@
       check_mode: false
       when:
         - ansible_facts['os_family'] == "Debian"
-        - _secopt_firewall_prune_stale | bool
+        - _baseline_security_opt_firewall_prune_stale | bool
 
-    - name: Report stale UFW allow rules before removal
+    - name: "[SEC-212] Report stale UFW allow rules before removal"
       ansible.builtin.debug:
         msg: >-
           UFW stale rule on {{ inventory_hostname }}: {{ item.kind }}
@@ -281,7 +281,7 @@
         label: "{{ item.kind }} {{ item.port | default(item.name | default(item.from_ip | default(''))) }}"
       when:
         - ansible_facts['os_family'] == "Debian"
-        - _secopt_firewall_prune_stale | bool
+        - _baseline_security_opt_firewall_prune_stale | bool
 
     - name: "[SEC-166] Remove stale UFW allow rules (Debian)"
       community.general.ufw:
@@ -299,7 +299,7 @@
         label: "{{ item.direction | default('in') }} {{ item.kind }} {{ item.port | default(item.name | default(item.from_ip | default(''))) }}"
       when:
         - ansible_facts['os_family'] == "Debian"
-        - _secopt_firewall_prune_stale | bool
+        - _baseline_security_opt_firewall_prune_stale | bool
 
     - name: Apply firewalld (RedHat)
       when: ansible_facts['os_family'] == "RedHat"
@@ -307,8 +307,8 @@
         # 컨테이너 시험은 데몬 없이 offline으로 영구 설정만 쓴다.
         ansible.posix.firewalld:
           permanent: true
-          immediate: "{{ _secopt_live | bool }}"
-          offline: "{{ not (_secopt_live | bool) }}"
+          immediate: "{{ _baseline_security_opt_live | bool }}"
+          offline: "{{ not (_baseline_security_opt_live | bool) }}"
       block:
         - name: "[SEC-005] Ensure firewalld is installed"
           ansible.builtin.package:
@@ -318,20 +318,20 @@
         - name: "[SEC-006] Ensure firewalld is started and enabled"
           ansible.builtin.service:
             name: firewalld
-            state: "{{ 'started' if _secopt_live | bool else omit }}"
+            state: "{{ 'started' if _baseline_security_opt_live | bool else omit }}"
             enabled: true
 
         - name: "[SEC-170] Configure firewalld denied-packet logging"
           ansible.builtin.lineinfile:
             path: /etc/firewalld/firewalld.conf
             regexp: '^LogDenied='
-            line: "LogDenied={{ 'all' if (_secopt_firewall_log_denied | bool) else 'off' }}"
+            line: "LogDenied={{ 'all' if (_baseline_security_opt_firewall_log_denied | bool) else 'off' }}"
           notify: Reload firewalld
 
         - name: "[SEC-171] Apply firewalld denied-packet logging at runtime"
           ansible.builtin.shell: |
             set -eu
-            want="{{ 'all' if (_secopt_firewall_log_denied | bool) else 'off' }}"
+            want="{{ 'all' if (_baseline_security_opt_firewall_log_denied | bool) else 'off' }}"
             current="$(firewall-cmd --get-log-denied)"
             if [ "$current" != "$want" ]; then
               firewall-cmd --set-log-denied="$want" >/dev/null
@@ -341,17 +341,17 @@
             executable: /bin/bash
           register: baseline_security_firewalld_log_denied
           changed_when: "'__BASELINE_LOG_DENIED_CHANGED__' in baseline_security_firewalld_log_denied.stdout"
-          when: _secopt_live | bool
+          when: _baseline_security_opt_live | bool
 
         - name: "[SEC-172] Set the firewalld zone target"
           ansible.posix.firewalld:
             zone: "{{ item }}"
-            target: "{{ _secopt_firewall_zone_target if _secopt_firewall_zone_target == 'DROP' else '%%REJECT%%' }}"
+            target: "{{ _baseline_security_opt_firewall_zone_target if _baseline_security_opt_firewall_zone_target == 'DROP' else '%%REJECT%%' }}"
             state: present
             permanent: true
             immediate: false
-            offline: "{{ not (_secopt_live | bool) }}"
-          loop: "{{ [_secopt_firewall_interface_zone, _secopt_firewall_source_zone] | unique }}"
+            offline: "{{ not (_baseline_security_opt_live | bool) }}"
+          loop: "{{ [_baseline_security_opt_firewall_interface_zone, _baseline_security_opt_firewall_source_zone] | unique }}"
           notify: Reload firewalld
 
         - name: "[SEC-006-UNBIND-DROP] Remove physical interfaces from the drop zone"
@@ -359,15 +359,15 @@
             zone: drop
             interface: "{{ item }}"
             state: disabled
-          loop: "{{ ([_secopt_firewall_interface] + _secopt_firewall_drop_unbind_interfaces) | unique }}"
-          when: _secopt_firewall_interface_zone != "drop"
+          loop: "{{ ([_baseline_security_opt_firewall_interface] + _baseline_security_opt_firewall_drop_unbind_interfaces) | unique }}"
+          when: _baseline_security_opt_firewall_interface_zone != "drop"
 
         - name: "[SEC-006-IFACE] Bind the physical interface to the interface zone"
           ansible.posix.firewalld:
-            zone: "{{ _secopt_firewall_interface_zone }}"
-            interface: "{{ _secopt_firewall_interface }}"
+            zone: "{{ _baseline_security_opt_firewall_interface_zone }}"
+            interface: "{{ _baseline_security_opt_firewall_interface }}"
             state: enabled
-          when: _secopt_firewall_interface | length > 0
+          when: _baseline_security_opt_firewall_interface | length > 0
 
         - name: "[SEC-006-MASQ] Disable masquerade on every zone except external"
           ansible.builtin.shell: |
@@ -393,7 +393,7 @@
             executable: /bin/bash
           register: baseline_security_firewalld_masq
           changed_when: "'__BASELINE_MASQ_CHANGED__' in baseline_security_firewalld_masq.stdout"
-          when: _secopt_live | bool
+          when: _baseline_security_opt_live | bool
 
         - name: "[SEC-018] Let docker traffic egress through the interface zone (RHEL 9+)"
           ansible.builtin.shell: |
@@ -411,8 +411,8 @@
               firewall-cmd --permanent --policy=docker-to-ext --add-ingress-zone docker >/dev/null
               changed=1
             fi
-            if ! firewall-cmd --permanent --policy=docker-to-ext --query-egress-zone={{ _secopt_firewall_interface_zone }} >/dev/null 2>&1; then
-              firewall-cmd --permanent --policy=docker-to-ext --add-egress-zone {{ _secopt_firewall_interface_zone }} >/dev/null
+            if ! firewall-cmd --permanent --policy=docker-to-ext --query-egress-zone={{ _baseline_security_opt_firewall_interface_zone }} >/dev/null 2>&1; then
+              firewall-cmd --permanent --policy=docker-to-ext --add-egress-zone {{ _baseline_security_opt_firewall_interface_zone }} >/dev/null
               changed=1
             fi
             if [ "$(firewall-cmd --permanent --policy=docker-to-ext --get-target 2>/dev/null || true)" != "ACCEPT" ]; then
@@ -441,7 +441,7 @@
               if ! firewall-cmd --policy=docker-to-ext --query-ingress-zone=docker >/dev/null 2>&1; then
                 runtime_drift=1
               fi
-              if ! firewall-cmd --policy=docker-to-ext --query-egress-zone={{ _secopt_firewall_interface_zone }} >/dev/null 2>&1; then
+              if ! firewall-cmd --policy=docker-to-ext --query-egress-zone={{ _baseline_security_opt_firewall_interface_zone }} >/dev/null 2>&1; then
                 runtime_drift=1
               fi
               if [ "$(firewall-cmd --policy=docker-to-ext --get-target 2>/dev/null || true)" != "ACCEPT" ]; then
@@ -466,7 +466,7 @@
           register: baseline_security_firewalld_docker_policy
           changed_when: "'__BASELINE_DOCKER_POLICY_CHANGED__' in baseline_security_firewalld_docker_policy.stdout"
           when:
-            - _secopt_live | bool
+            - _baseline_security_opt_live | bool
             - ansible_facts['distribution_major_version'] | int >= 9
 
         - name: "[SEC-006-CLEAN-PUBLIC] Close the default public services when ssh is restricted by source"
@@ -475,7 +475,7 @@
             service: "{{ item }}"
             state: disabled
           loop: [ssh, cockpit, dhcpv6-client]
-          when: _secopt_ssh_allowed_source_ips | length > 0
+          when: _baseline_security_opt_ssh_allowed_source_ips | length > 0
 
         - name: "[SEC-006-CLEAN-ZONE-DEFAULTS] Close the default services of the dmz, work and internal zones"
           ansible.posix.firewalld:
@@ -497,68 +497,68 @@
           ansible.posix.firewalld:
             zone: public
             rich_rule: >-
-              rule family="ipv4" source address="{{ item }}" port port="{{ _secopt_ssh_port }}" protocol="tcp" accept
+              rule family="ipv4" source address="{{ item }}" port port="{{ _baseline_security_opt_ssh_port }}" protocol="tcp" accept
             state: disabled
-          loop: "{{ _secopt_ssh_allowed_source_ips }}"
+          loop: "{{ _baseline_security_opt_ssh_allowed_source_ips }}"
 
         - name: "[SEC-020] Allow the ssh source addresses in the source zone"
           ansible.posix.firewalld:
-            zone: "{{ _secopt_firewall_source_zone }}"
+            zone: "{{ _baseline_security_opt_firewall_source_zone }}"
             source: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_ssh_allowed_source_ips }}"
+          loop: "{{ _baseline_security_opt_ssh_allowed_source_ips }}"
 
         - name: "[SEC-007-SSH] Enable ssh in the source zone"
           ansible.posix.firewalld:
-            zone: "{{ _secopt_firewall_source_zone }}"
+            zone: "{{ _baseline_security_opt_firewall_source_zone }}"
             service: ssh
             state: enabled
-          when: _secopt_ssh_allowed_source_ips | length > 0
+          when: _baseline_security_opt_ssh_allowed_source_ips | length > 0
 
         - name: "[SEC-006-CLEAN-STALE-SOURCES] Remove stale sources from the trusted and drop zones"
           ansible.posix.firewalld:
             zone: "{{ item.0 }}"
             source: "{{ item.1 }}"
             state: disabled
-          loop: "{{ ['trusted', 'drop'] | product(_secopt_firewall_stale_source_ips) | list }}"
+          loop: "{{ ['trusted', 'drop'] | product(_baseline_security_opt_firewall_stale_source_ips) | list }}"
           loop_control:
             label: "{{ item.0 }} {{ item.1 }}"
-          when: item.0 != _secopt_firewall_source_zone
+          when: item.0 != _baseline_security_opt_firewall_source_zone
 
         - name: "[SEC-007-SERVICES] Allow standard services in the interface zone"
           ansible.posix.firewalld:
-            zone: "{{ _secopt_firewall_interface_zone }}"
+            zone: "{{ _baseline_security_opt_firewall_interface_zone }}"
             service: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_firewall_allowed_services }}"
+          loop: "{{ _baseline_security_opt_firewall_allowed_services }}"
 
         - name: "[SEC-016] Add the monitoring subnets to the dmz zone"
           ansible.posix.firewalld:
             zone: dmz
             source: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_firewall_monitoring_subnets }}"
+          loop: "{{ _baseline_security_opt_firewall_monitoring_subnets }}"
 
         - name: "[SEC-007-DMZ-PORTS] Allow the monitoring ports in the dmz zone"
           ansible.posix.firewalld:
             zone: dmz
             port: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_firewall_dmz_ports }}"
+          loop: "{{ _baseline_security_opt_firewall_dmz_ports }}"
 
         - name: "[SEC-017] Add the private subnets to the internal zone"
           ansible.posix.firewalld:
             zone: internal
             source: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_firewall_internal_subnets }}"
+          loop: "{{ _baseline_security_opt_firewall_internal_subnets }}"
 
         - name: "[SEC-007-INTERNAL-PORTS] Allow the backend ports in the internal zone"
           ansible.posix.firewalld:
             zone: internal
             port: "{{ item }}"
             state: enabled
-          loop: "{{ _secopt_firewall_internal_ports }}"
+          loop: "{{ _baseline_security_opt_firewall_internal_ports }}"
 
         - name: "[SEC-007] Allow incoming TCP ports"
           ansible.posix.firewalld:
@@ -569,12 +569,12 @@
 
         - name: "[SEC-020-RICH] Allow ingress ports from the listed sources"
           ansible.posix.firewalld:
-            zone: "{{ _secopt_firewall_source_zone }}"
+            zone: "{{ _baseline_security_opt_firewall_source_zone }}"
             rich_rule: >-
               rule family="ipv4" source address="{{ item.1 }}"
               port port="{{ item.0.port }}" protocol="{{ item.0.proto | default('tcp') }}" accept
             state: enabled
-          loop: "{{ _secopt_firewall_ingress_rules | subelements('sources', skip_missing=true) }}"
+          loop: "{{ _baseline_security_opt_firewall_ingress_rules | subelements('sources', skip_missing=true) }}"
           loop_control:
             label: "{{ item.0.port }}/{{ item.0.proto | default('tcp') }} from {{ item.1 }}"
 
@@ -594,26 +594,26 @@
           register: baseline_security_firewalld_zone_xml
           changed_when: false
           check_mode: false
-          when: _secopt_firewall_prune_stale | bool
+          when: _baseline_security_opt_firewall_prune_stale | bool
 
         - name: "[SEC-174] Gather firewalld zone information (read-only)"
           ansible.posix.firewalld_info: {}
           register: baseline_security_firewalld_info
           when:
-            - _secopt_firewall_prune_stale | bool
-            - _secopt_live | bool
+            - _baseline_security_opt_firewall_prune_stale | bool
+            - _baseline_security_opt_live | bool
 
         - name: "[SEC-175] Compute stale firewalld rules"
           ansible.builtin.set_fact:
             _baseline_security_firewalld_stale: >-
               {{ (((baseline_security_firewalld_info.firewalld_info.zones | default({}))
-                   if _secopt_live | bool else {})
+                   if _baseline_security_opt_live | bool else {})
                   | security_firewall_firewalld_merge(
                       baseline_security_firewalld_zone_xml.stdout | default('') | security_firewall_firewalld_zones))
               | security_firewall_firewalld_stale(_baseline_security_firewall_cfg) }}
-          when: _secopt_firewall_prune_stale | bool
+          when: _baseline_security_opt_firewall_prune_stale | bool
 
-        - name: Report stale firewalld rules before removal
+        - name: "[SEC-213] Report stale firewalld rules before removal"
           ansible.builtin.debug:
             msg: >-
               firewalld stale rule on {{ inventory_hostname }}: {{ item.zone }} {{ item.kind }} {{ item.value }}
@@ -622,7 +622,7 @@
           loop_control:
             label: "{{ item.zone }} {{ item.kind }} {{ item.value }}"
           when:
-            - _secopt_firewall_prune_stale | bool
+            - _baseline_security_opt_firewall_prune_stale | bool
             - _baseline_security_firewalld_stale | default([]) | length > 0
 
         - name: "[SEC-176] Remove stale firewalld rules"
@@ -637,7 +637,7 @@
           loop_control:
             label: "{{ item.zone }} {{ item.kind }} {{ item.value }}"
           when:
-            - _secopt_firewall_prune_stale | bool
+            - _baseline_security_opt_firewall_prune_stale | bool
             - _baseline_security_firewalld_stale | default([]) | length > 0
 
 # 3. fail2ban
@@ -646,16 +646,16 @@
     name: fail2ban
     state: present
   register: baseline_security_fail2ban_install
-  failed_when: baseline_security_fail2ban_install is failed and (_secopt_fail2ban_required | bool)
+  failed_when: baseline_security_fail2ban_install is failed and (_baseline_security_opt_fail2ban_required | bool)
 
 - name: "[SEC-010] Ensure fail2ban is running and enabled (if installed)"
   ansible.builtin.service:
     name: fail2ban
-    state: "{{ 'started' if _secopt_live | bool else omit }}"
+    state: "{{ 'started' if _baseline_security_opt_live | bool else omit }}"
     enabled: true
   register: baseline_security_fail2ban_service
   when: not baseline_security_fail2ban_install.failed | default(false)
-  failed_when: baseline_security_fail2ban_service is failed and (_secopt_fail2ban_required | bool)
+  failed_when: baseline_security_fail2ban_service is failed and (_baseline_security_opt_fail2ban_required | bool)
 
 - name: "[SEC-015] Deploy the fail2ban sshd jail"
   ansible.builtin.template:
@@ -667,28 +667,40 @@
   register: baseline_security_fail2ban_jail_result
   when: not baseline_security_fail2ban_install.failed | default(false)
   notify: Restart fail2ban
-  failed_when: baseline_security_fail2ban_jail_result is failed and (_secopt_fail2ban_required | bool)
+  failed_when: baseline_security_fail2ban_jail_result is failed and (_baseline_security_opt_fail2ban_required | bool)
 
 # 4. MAC: SELinux / AppArmor
 - name: "[SEC-180] Validate the MAC policy options"
   ansible.builtin.assert:
     that:
-      - _secopt_selinux_mode in ['enforcing', 'permissive', 'disabled']
-      - _secopt_selinux_policy is match('^[A-Za-z0-9_-]+$')
-      - _secopt_apparmor_mode in ['enforce', 'complain', 'disabled']
+      - _baseline_security_opt_selinux_mode in ['enforcing', 'permissive', 'disabled']
+      - _baseline_security_opt_selinux_policy is match('^[A-Za-z0-9_-]+$')
+      - _baseline_security_opt_apparmor_mode in ['enforce', 'complain', 'disabled']
     fail_msg: "Invalid SELinux or AppArmor mode option."
     quiet: true
 
 - name: "[SEC-011] Configure SELinux (RHEL/Rocky)"
   ansible.posix.selinux:
-    policy: "{{ _secopt_selinux_policy }}"
-    state: "{{ _secopt_selinux_mode }}"
+    policy: "{{ _baseline_security_opt_selinux_policy }}"
+    state: "{{ _baseline_security_opt_selinux_mode }}"
   register: baseline_security_selinux_result
   when: ansible_facts['os_family'] == "RedHat"
-  failed_when: baseline_security_selinux_result is failed and (_secopt_live | bool) and not (ansible_check_mode | default(false))
+  failed_when: baseline_security_selinux_result is failed and (_baseline_security_opt_live | bool) and not (ansible_check_mode | default(false))
   # 컨테이너에는 SELinux 커널 서브시스템이 없어 모듈이 매번 changed를 낸다. molecule은 멱등 검사에만
   # molecule-idempotence-notest 태그를 건너뛰므로 실제 적용은 그대로다.
   tags: molecule-idempotence-notest
+
+- name: "[SEC-215] Warn that SELinux could not be applied"
+  ansible.builtin.debug:
+    msg: >-
+      SELinux policy could not be applied on {{ inventory_hostname }} while baseline_security_live is true
+      and the task was not fatal (for example, --check or an unsupported kernel module). Inspect SEC-011 result
+      and apply in live mode before treating the host as compliant.
+  when:
+    - ansible_facts['os_family'] == "RedHat"
+    - baseline_security_selinux_result is defined
+    - baseline_security_selinux_result is failed
+    - not (_baseline_security_opt_live | bool and not (ansible_check_mode | default(false)))
 
 - name: "[SEC-181] Check whether the AppArmor kernel interface is available (read-only)"
   ansible.builtin.shell: |
@@ -712,7 +724,7 @@
       AppArmor enabled or record a host exception.
   when:
     - ansible_facts['os_family'] == "Debian"
-    - _secopt_apparmor_mode != 'disabled'
+    - _baseline_security_opt_apparmor_mode != 'disabled'
     - not (_baseline_security_apparmor_available | bool)
 
 - name: "[SEC-183] Ensure the AppArmor package is present"
@@ -721,23 +733,23 @@
     state: present
   when:
     - ansible_facts['os_family'] == "Debian"
-    - _secopt_apparmor_mode != 'disabled'
+    - _baseline_security_opt_apparmor_mode != 'disabled'
     - _baseline_security_apparmor_available | bool
 
 - name: "[SEC-184] Ensure the AppArmor service is enabled and running"
   ansible.builtin.service:
     name: apparmor
-    state: "{{ 'started' if _secopt_live | bool else omit }}"
+    state: "{{ 'started' if _baseline_security_opt_live | bool else omit }}"
     enabled: true
   when:
     - ansible_facts['os_family'] == "Debian"
-    - _secopt_apparmor_mode != 'disabled'
+    - _baseline_security_opt_apparmor_mode != 'disabled'
     - _baseline_security_apparmor_available | bool
 
 - name: "[SEC-185] Apply the AppArmor profile mode"
   ansible.builtin.shell: |
     set -eu
-    mode="{{ _secopt_apparmor_mode }}"
+    mode="{{ _baseline_security_opt_apparmor_mode }}"
     profile_count() {
       flag="$1"
       if ! out="$(aa-status "$flag" 2>/dev/null)"; then
@@ -787,7 +799,7 @@
   changed_when: "'__BASELINE_APPARMOR_CHANGED__' in baseline_security_apparmor_apply.stdout"
   when:
     - ansible_facts['os_family'] == "Debian"
-    - _secopt_apparmor_mode in ['enforce', 'complain']
+    - _baseline_security_opt_apparmor_mode in ['enforce', 'complain']
     - _baseline_security_apparmor_available | bool
 
 - name: "[SEC-186] Disable the AppArmor service when the mode is disabled"
@@ -797,13 +809,13 @@
     enabled: false
   when:
     - ansible_facts['os_family'] == "Debian"
-    - _secopt_apparmor_mode == 'disabled'
+    - _baseline_security_opt_apparmor_mode == 'disabled'
     - _baseline_security_apparmor_available | bool
 
 - name: "[SEC-187] Verify the AppArmor profiles match the selected mode"
   ansible.builtin.shell: |
     set -eu
-    mode="{{ _secopt_apparmor_mode }}"
+    mode="{{ _baseline_security_opt_apparmor_mode }}"
     profile_count() {
       flag="$1"
       if ! out="$(aa-status "$flag" 2>/dev/null)"; then
@@ -846,20 +858,20 @@
   when:
     - ansible_facts['os_family'] == "Debian"
     - not ansible_check_mode
-    - _secopt_apparmor_mode in ['enforce', 'complain']
+    - _baseline_security_opt_apparmor_mode in ['enforce', 'complain']
     - _baseline_security_apparmor_available | bool
 
 # 5. sudo 정책
 - name: "[SEC-140] Validate the sudo policy options"
   ansible.builtin.assert:
     that:
-      - _secopt_sudo_passwd_tries | int > 0
-      - _secopt_sudo_timestamp_timeout | int >= 0
-      - _secopt_sudo_log_file is string
-      - _secopt_sudo_log_file.startswith('/')
-      - _secopt_sudo_nopasswd_accounts is sequence
-      - _secopt_sudo_nopasswd_accounts is not string
-      - _secopt_sudo_su_group == '' or _secopt_sudo_su_group is match('^[a-z_][a-z0-9_-]*$')
+      - _baseline_security_opt_sudo_passwd_tries | int > 0
+      - _baseline_security_opt_sudo_timestamp_timeout | int >= 0
+      - _baseline_security_opt_sudo_log_file is string
+      - _baseline_security_opt_sudo_log_file.startswith('/')
+      - _baseline_security_opt_sudo_nopasswd_accounts is sequence
+      - _baseline_security_opt_sudo_nopasswd_accounts is not string
+      - _baseline_security_opt_sudo_su_group == '' or _baseline_security_opt_sudo_su_group is match('^[a-z_][a-z0-9_-]*$')
     fail_msg: "Invalid sudo policy option value."
     quiet: true
 
@@ -911,7 +923,7 @@
     insertbefore: '^#?auth\s'
     backup: true
   when:
-    - _secopt_sudo_restrict_su | bool
+    - _baseline_security_opt_sudo_restrict_su | bool
     - baseline_security_pam_su_stat.stat.exists | default(false)
 
 - name: "[SEC-146] Warn that su restriction could not be applied because /etc/pam.d/su is missing"
@@ -919,7 +931,7 @@
     msg: >-
       /etc/pam.d/su is missing on {{ inventory_hostname }}; baseline_security_sudo_restrict_su was not applied.
   when:
-    - _secopt_sudo_restrict_su | bool
+    - _baseline_security_opt_sudo_restrict_su | bool
     - not (baseline_security_pam_su_stat.stat.exists | default(false))
 
 # 6. journald 영구 저장과 로깅
@@ -965,28 +977,28 @@
   ansible.builtin.assert:
     that:
       - >-
-        not (_secopt_rsyslog_remote_enabled | bool)
-        or (_secopt_rsyslog_remote_address | length > 0
-            and _secopt_rsyslog_remote_port | int > 0
-            and _secopt_rsyslog_remote_port | int < 65536)
+        not (_baseline_security_opt_rsyslog_remote_enabled | bool)
+        or (_baseline_security_opt_rsyslog_remote_address | length > 0
+            and _baseline_security_opt_rsyslog_remote_port | int > 0
+            and _baseline_security_opt_rsyslog_remote_port | int < 65536)
       - >-
-        not (_secopt_rsyslog_remote_enabled | bool and _secopt_rsyslog_remote_tls | bool)
-        or (_secopt_rsyslog_remote_ca_cert | length > 0)
+        not (_baseline_security_opt_rsyslog_remote_enabled | bool and _baseline_security_opt_rsyslog_remote_tls | bool)
+        or (_baseline_security_opt_rsyslog_remote_ca_cert | length > 0)
       - >-
-        (_secopt_rsyslog_remote_client_cert | length > 0)
-        == (_secopt_rsyslog_remote_client_key | length > 0)
+        (_baseline_security_opt_rsyslog_remote_client_cert | length > 0)
+        == (_baseline_security_opt_rsyslog_remote_client_key | length > 0)
     fail_msg: "Invalid rsyslog remote TLS options; check address, port, CA certificate and mTLS cert/key pair."
     quiet: true
   no_log: true
   tags: [security, logging]
 
-- name: Ensure the rsyslog GnuTLS driver package is installed when TLS is enabled
+- name: "[SEC-214] Ensure the rsyslog GnuTLS driver package is installed when TLS is enabled"
   ansible.builtin.package:
     name: rsyslog-gnutls
     state: present
   when:
-    - _secopt_rsyslog_remote_enabled | bool
-    - _secopt_rsyslog_remote_tls | bool
+    - _baseline_security_opt_rsyslog_remote_enabled | bool
+    - _baseline_security_opt_rsyslog_remote_tls | bool
   tags: [security, logging]
 
 - name: "[SEC-190] Deploy the rsyslog remote TLS configuration"
@@ -996,7 +1008,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: _secopt_rsyslog_remote_enabled | bool
+  when: _baseline_security_opt_rsyslog_remote_enabled | bool
   no_log: true
   notify: Restart rsyslog
   tags: [security, logging]
@@ -1005,7 +1017,7 @@
   ansible.builtin.file:
     path: /etc/rsyslog.d/60-baseline-remote.conf
     state: absent
-  when: not (_secopt_rsyslog_remote_enabled | bool)
+  when: not (_baseline_security_opt_rsyslog_remote_enabled | bool)
   notify: Restart rsyslog
   tags: [security, logging]
 
@@ -1064,7 +1076,7 @@
     executable: /bin/bash
   register: baseline_security_logfile_permissions
   changed_when: "'__BASELINE_LOGFILE_CHANGED__' in baseline_security_logfile_permissions.stdout"
-  when: _secopt_log_file_permissions_enforce | bool
+  when: _baseline_security_opt_log_file_permissions_enforce | bool
   tags: [security, logging]
 
 - name: "[SEC-195] Deploy the audit logrotate configuration"
@@ -1083,7 +1095,7 @@
     owner: root
     group: root
     mode: "0644"
-  when: _secopt_logrotate_enabled | bool
+  when: _baseline_security_opt_logrotate_enabled | bool
   tags: [security, logging]
 
 - name: "[SEC-196] Validate the logrotate configuration"
@@ -1091,7 +1103,7 @@
     path: /etc/logrotate.d/baseline-audit
   register: baseline_security_logrotate_stat
   changed_when: false
-  when: _secopt_logrotate_enabled | bool
+  when: _baseline_security_opt_logrotate_enabled | bool
   tags: [security, logging]
 
 - name: "[SEC-197] Verify the logrotate configuration exists and is readable"
@@ -1103,7 +1115,7 @@
     fail_msg: "/etc/logrotate.d/baseline-audit is missing or unreadable."
     quiet: true
   when:
-    - _secopt_logrotate_enabled | bool
+    - _baseline_security_opt_logrotate_enabled | bool
     - not ansible_check_mode
   tags: [security, logging]
 
@@ -1111,7 +1123,7 @@
   ansible.builtin.file:
     path: /etc/logrotate.d/baseline-audit
     state: absent
-  when: not (_secopt_logrotate_enabled | bool)
+  when: not (_baseline_security_opt_logrotate_enabled | bool)
   tags: [security, logging]
 
 # 7. auditd

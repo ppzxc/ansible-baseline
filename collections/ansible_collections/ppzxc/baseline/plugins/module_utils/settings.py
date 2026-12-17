@@ -11,10 +11,22 @@ from collections.abc import Mapping
 from typing import Any
 
 from ansible_collections.ppzxc.baseline.plugins.module_utils.select_run import SelectError
-from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_access_security import OPTIONS as ACCESS_OPTIONS
-from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_common import OPTIONS as COMMON_OPTIONS
-from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_docker_engine import OPTIONS as DOCKER_OPTIONS
-from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_security import OPTIONS as SECURITY_OPTIONS
+from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_access_security import (
+    OPTIONS as ACCESS_OPTIONS,
+    STRUCTURED as ACCESS_STRUCTURED,
+)
+from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_common import (
+    OPTIONS as COMMON_OPTIONS,
+    STRUCTURED as COMMON_STRUCTURED,
+)
+from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_docker_engine import (
+    OPTIONS as DOCKER_OPTIONS,
+    STRUCTURED as DOCKER_STRUCTURED,
+)
+from ansible_collections.ppzxc.baseline.plugins.module_utils.settings_security import (
+    OPTIONS as SECURITY_OPTIONS,
+    STRUCTURED as SECURITY_STRUCTURED,
+)
 
 # E 일반, H 호스트 고정, S 비밀, I 선택자/구조, D 롤 기본값, T 테스트/CI 전용
 FLAGS = {"E", "H", "S", "I", "D", "T"}
@@ -47,59 +59,15 @@ INVENTORY_ONLY_OPTIONS = {key for key, flag in OPTIONS.items() if flag in ("I", 
 
 # ENV로 받는 구조 값은 JSON 문자열이어야 한다. 일반 문자열 옵션은 그대로 둔다.
 STRUCTURED_OPTION_TYPES: dict[str, type] = {}
-for _key in (
-    "baseline_common_os_support_matrix",
-    "baseline_common_mount_options",
-    "baseline_common_sysctl_settings",
-    "baseline_common_sysctl_hardening_settings",
-    "baseline_common_sysctl_ipv6_settings",
-    "baseline_common_sysctl_extra_settings",
-    "baseline_common_node",
-    "baseline_common_custom_environment",
-    "baseline_docker_engine_daemon_json_extra",
-    "baseline_security_audit_watch_key_paths",
-):
-    STRUCTURED_OPTION_TYPES[_key] = dict
-for _key in (
-    "baseline_common_required_partitions",
-    "baseline_common_packages",
-    "baseline_common_removed_packages",
-    "baseline_common_disabled_services",
-    "baseline_common_ntp_pools",
-    "baseline_common_ntp_servers",
-    "baseline_common_accounts",
-    "baseline_common_removed_users",
-    "baseline_common_kernel_modules_blacklist",
-    "baseline_common_aliases",
-    "baseline_docker_engine_default_ulimits",
-    "baseline_docker_engine_fhs_directories",
-    "baseline_security_ssh_allow_groups",
-    "baseline_security_ssh_allowed_source_ips",
-    "baseline_security_ssh_source_allowed",
-    "baseline_security_firewall_drop_unbind_interfaces",
-    "baseline_security_firewall_allowed_tcp_ports",
-    "baseline_security_firewall_allowed_services",
-    "baseline_security_firewall_internal_subnets",
-    "baseline_security_firewall_internal_ports",
-    "baseline_security_firewall_dmz_ports",
-    "baseline_security_firewall_monitoring_subnets",
-    "baseline_security_firewall_ingress_rules",
-    "baseline_security_firewall_allowed_outgoing_tcp_ports",
-    "baseline_security_admin_subnets",
-    "baseline_security_sudo_nopasswd_accounts",
-    "baseline_security_audit_watch_paths",
-    "baseline_security_audit_container_config_paths",
-    "baseline_security_audit_config_watch_paths",
-    "baseline_security_audit_syslog_watch_paths",
-    "baseline_security_audit_firewall_watch_paths",
-    "baseline_security_audit_ssh_key_accounts",
-    "baseline_security_audit_evidence_watch_paths",
-    "baseline_security_exceptions",
-    "baseline_access_security_allowed_principals",
-    "baseline_access_security_boundary_worker_tags",
-):
-    STRUCTURED_OPTION_TYPES[_key] = list
-
+for _part in (COMMON_STRUCTURED, DOCKER_STRUCTURED, SECURITY_STRUCTURED, ACCESS_STRUCTURED):
+    for _key, _kind in _part.items():
+        if _key not in OPTIONS:
+            raise ValueError(f"unknown structured option: {_key}")
+        if _key in STRUCTURED_OPTION_TYPES:
+            raise ValueError(f"duplicate structured option: {_key}")
+        if _kind not in ("dict", "list"):
+            raise ValueError(f"unknown structured option type for {_key}: {_kind}")
+        STRUCTURED_OPTION_TYPES[_key] = dict if _kind == "dict" else list
 
 def _present(value: Any) -> bool:
     if value is None:

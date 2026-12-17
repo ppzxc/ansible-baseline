@@ -87,7 +87,7 @@ def _walk(tasks: list[dict]):
 
 def test_every_firewall_task_sits_inside_the_managed_gate() -> None:
     gate = next(task for task in TASKS if str(task.get("name", "")).startswith("[SEC-051]"))
-    assert "_secopt_firewall_managed" in gate["when"]
+    assert "_baseline_security_opt_firewall_managed" in gate["when"]
     inside = {id(task) for task in _walk(gate["block"])}
     for task in _walk(TASKS):
         modules = {key for key in task if key.startswith(("ansible.posix.firewalld", "community.general.ufw"))}
@@ -160,10 +160,10 @@ def test_firewall_gate_prefers_resolved_setting() -> None:
     gate = next(task for task in TASKS if str(task.get("name", "")).startswith("[SEC-051]"))
     env = JinjaEnvironment()
     env.filters["bool"] = bool
-    alias_expr = str(VARS["_secopt_firewall_managed"]).strip().removeprefix("{{").removesuffix("}}")
+    alias_expr = str(VARS["_baseline_security_opt_firewall_managed"]).strip().removeprefix("{{").removesuffix("}}")
     result = env.compile_expression(alias_expr)(
         _baseline_security_options={"baseline_security_firewall_managed": False},
         baseline_security_firewall_managed=True,
     )
     assert result is False
-    assert "_secopt_firewall_managed" in gate["when"]
+    assert "_baseline_security_opt_firewall_managed" in gate["when"]

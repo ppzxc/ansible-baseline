@@ -42,8 +42,12 @@ def test_repo_uses_the_major_version_and_the_architecture() -> None:
 def test_install_refreshes_the_package_index() -> None:
     task = _task("DOC-009")
     children = task["block"]
-    dnf = next(child for child in children if "ansible.builtin.dnf" in child)["ansible.builtin.dnf"]
-    package = next(child for child in children if "ansible.builtin.package" in child)["ansible.builtin.package"]
+    dnf_task = next(child for child in children if "ansible.builtin.dnf" in child)
+    package_task = next(child for child in children if "ansible.builtin.package" in child)
+    assert dnf_task["name"].startswith("[DOC-035]")
+    assert package_task["name"].startswith("[DOC-036]")
+    dnf = dnf_task["ansible.builtin.dnf"]
+    package = package_task["ansible.builtin.package"]
     for args in (dnf, package):
         assert args["update_cache"] is True
         assert args["name"] == "{{ _baseline_docker_engine_packages }}"

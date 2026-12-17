@@ -49,3 +49,5 @@
 | [DOC-032] | Compute Docker group membership audit | unit |
 | [DOC-033] | Report Docker group membership audit | unit |
 | [DOC-034] | Prune undeclared docker group members when enabled | unit |
+| [DOC-035] | Install Docker CE packages with dnf (RedHat/Rocky) | unit |
+| [DOC-036] | Install Docker CE packages (Debian/Ubuntu) | unit |

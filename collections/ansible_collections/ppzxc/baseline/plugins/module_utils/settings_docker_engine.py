@@ -35,3 +35,10 @@ OPTIONS = {
     "baseline_docker_engine_svc_uid": "D",
     "baseline_docker_engine_fhs_directories": "E",
 }
+
+# ENV로 받을 때 JSON 문자열을 해석할 구조형 옵션의 타입.
+STRUCTURED = {
+    "baseline_docker_engine_daemon_json_extra": "dict",
+    "baseline_docker_engine_default_ulimits": "list",
+    "baseline_docker_engine_fhs_directories": "list",
+}
