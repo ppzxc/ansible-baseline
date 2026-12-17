@@ -1,14 +1,14 @@
 [sshd]
 enabled = true
-port = {{ baseline_security_ssh_port }}
-logpath = %(sshd_log)s
-backend = %(sshd_backend)s
-maxretry = {{ baseline_security_fail2ban_maxretry }}
-findtime = {{ baseline_security_fail2ban_findtime }}
-bantime = {{ baseline_security_fail2ban_bantime }}
-ignoreip = 127.0.0.1/8 ::1 {{ baseline_security_admin_subnets | join(' ') }}
-{% if baseline_security_fail2ban_banaction | length > 0 %}
+port = {{ ((baseline_resolved_settings | default({})).get('baseline_security_ssh_port', baseline_security_ssh_port)) }}
+logpath = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_logpath', baseline_security_fail2ban_logpath)) if ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_logpath', baseline_security_fail2ban_logpath)) | default('') | length > 0 else '%(sshd_log)s' }}
+backend = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_backend', baseline_security_fail2ban_backend)) if ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_backend', baseline_security_fail2ban_backend)) | default('') | length > 0 else '%(sshd_backend)s' }}
+maxretry = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_maxretry', baseline_security_fail2ban_maxretry)) }}
+findtime = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_findtime', baseline_security_fail2ban_findtime)) }}
+bantime = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_bantime', baseline_security_fail2ban_bantime)) }}
+ignoreip = 127.0.0.1/8 ::1 {{ ((baseline_resolved_settings | default({})).get('baseline_security_admin_subnets', baseline_security_admin_subnets)) | join(' ') }}
+{% if ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_banaction', baseline_security_fail2ban_banaction)) | length > 0 %}
 # 차단 동작이 방화벽 체인을 건드리지 않게 한다(탐지와 로그만).
-banaction = {{ baseline_security_fail2ban_banaction }}
-banaction_allports = {{ baseline_security_fail2ban_banaction }}
+banaction = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_banaction', baseline_security_fail2ban_banaction)) }}
+banaction_allports = {{ ((baseline_resolved_settings | default({})).get('baseline_security_fail2ban_banaction', baseline_security_fail2ban_banaction)) }}
 {% endif %}

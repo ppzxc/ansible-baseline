@@ -33,6 +33,7 @@ CTX = {
     "baseline_security_audit_auid_unset": "4294967295",
     "baseline_security_audit_container_config_paths": ["/etc/docker/"],
     "baseline_security_sudo_log_file": "/var/log/sudo.log",
+    "baseline_security_audit_immutable": False,
     "_baseline_security_audit_watch_paths_effective": ["/srv/example/app.secrets.env"],
     "_baseline_security_audit_watch_key_paths_effective": WATCH_KEYS,
     "_baseline_security_audit_evidence_watch_paths_effective": DEFAULTS["baseline_security_audit_evidence_watch_paths"],
@@ -42,6 +43,7 @@ CTX = {
 def _render(drop: tuple[str, ...] = (), **ctx: object) -> str:
     env = Environment(loader=FileSystemLoader(str(ROLE / "templates")), keep_trailing_newline=True, trim_blocks=True)
     env.filters["from_json"] = json.loads
+    env.filters["bool"] = lambda value: value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
     return env.get_template("audit.rules.j2").render(**{k: v for k, v in {**CTX, **ctx}.items() if k not in drop})
 
 
@@ -162,11 +164,17 @@ def _candidates(accounts: list[dict]) -> dict[str, list[str]]:
     env.filters["regex_replace"] = lambda value, pattern, repl: re.sub(pattern, repl, value)
     ctx = {k: v for k, v in DEFAULTS.items() if k.startswith("baseline_security_audit_") and not isinstance(v, str)}
     ctx["baseline_common_accounts"] = accounts
+    for key, value in DEFAULTS.items():
+        if key.startswith("baseline_security_") and not isinstance(value, str):
+            ctx["_baseline_security_opt_" + key.removeprefix("baseline_security_")] = value
+    ctx["_baseline_security_opt_baseline_common_accounts"] = accounts
 
     def evaluate(value: str) -> list[str]:
         return ast.literal_eval(env.from_string(value).render(**ctx))
 
-    ctx["baseline_security_audit_ssh_key_accounts"] = evaluate(DEFAULTS["baseline_security_audit_ssh_key_accounts"])
+    ssh_accounts = evaluate(DEFAULTS["baseline_security_audit_ssh_key_accounts"])
+    ctx["baseline_security_audit_ssh_key_accounts"] = ssh_accounts
+    ctx["_baseline_security_opt_audit_ssh_key_accounts"] = ssh_accounts
     paths = DEFAULTS["baseline_security_audit_watch_key_paths"]
     return {key: evaluate(paths[key]) for key in paths}
 
@@ -190,3 +198,13 @@ def test_candidate_paths_name_the_four_keys_and_always_include_root() -> None:
 
 def test_defaults_carry_no_secret_paths() -> None:
     assert DEFAULTS["baseline_security_audit_watch_paths"] == []
+
+
+def test_immutable_mode_adds_the_final_lock_rule_only_when_enabled() -> None:
+    assert DEFAULTS["baseline_security_audit_immutable"] is False
+    assert "-e 2" not in _rules(_render())
+    lines = _rules(_render(baseline_security_audit_immutable=True))
+    assert lines[-1] == "-e 2"
+    assert _shapes(_render(baseline_security_audit_immutable=True)) == _table()
+    assert "-e 2" not in _rules(_render(baseline_security_audit_immutable="false"))
+    assert "-e 2" in _rules(_render(baseline_security_audit_immutable="true"))

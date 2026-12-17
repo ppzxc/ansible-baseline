@@ -1,2 +1,5 @@
 [Journal]
 Storage=persistent
+SystemMaxUse=1G
+MaxRetentionSec=30day
+ForwardToSyslog=yes

@@ -1,0 +1,14 @@
+# 조직 정책으로 승인한 기본값 편차 기록. 등록되지 않은 표준 이탈은 감사 실패로 본다.
+policy_deviations:
+  - id: DEV-001
+    option: baseline_security_selinux_mode
+    standard_control: "CIS 1.6.1"
+    standard_expectation: enforcing
+    approved_value: permissive
+    reason: "조직 정책: 기존 SELinux 미강제 워크로드 호환성을 유지하고 필요한 호스트만 enforcing으로 전환한다."
+    owner: security-baseline-owner
+    approved: true
+    expires: "2027-12-31"
+    compensating_controls:
+      - "SELinux enforcing 선택 옵션(baseline_security_selinux_mode=enforcing)"
+      - "AppArmor enforce 상태 검증(Debian/Ubuntu)"

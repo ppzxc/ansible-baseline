@@ -1,0 +1,4 @@
+# Managed by Ansible - baseline common
+minlen = {{ ((baseline_resolved_settings | default({})).get('baseline_common_pam_password_min_length', baseline_common_pam_password_min_length)) }}
+minclass = {{ ((baseline_resolved_settings | default({})).get('baseline_common_pam_password_min_class', baseline_common_pam_password_min_class)) }}
+retry = 3

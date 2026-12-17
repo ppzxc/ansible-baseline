@@ -1,2 +1,6 @@
+{% set forward = ((baseline_resolved_settings | default({})).get('baseline_security_journald_forward_to_syslog', baseline_security_journald_forward_to_syslog)) | default(true) | string | lower %}
 [Journal]
-Storage={{ baseline_security_journald_storage }}
+Storage={{ ((baseline_resolved_settings | default({})).get('baseline_security_journald_storage', baseline_security_journald_storage)) }}
+SystemMaxUse={{ ((baseline_resolved_settings | default({})).get('baseline_security_journald_system_max_use', baseline_security_journald_system_max_use)) }}
+MaxRetentionSec={{ ((baseline_resolved_settings | default({})).get('baseline_security_journald_max_retention_sec', baseline_security_journald_max_retention_sec)) }}
+ForwardToSyslog={{ 'yes' if forward in ['true', 'yes', 'on', '1', 'y', 't'] else 'no' }}

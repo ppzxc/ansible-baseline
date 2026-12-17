@@ -25,3 +25,4 @@
 | [ACC-009-CHECK] | Check for existing Boundary target node metadata | molecule:fast |
 | [ACC-009-READ] | Read the existing metadata to keep the original provisioned_at | molecule:fast |
 | [ACC-009-TIME] | Pick the provisioned_at value | molecule:fast |
+| [ACC-010] | Validate the automation host key verification policy | unit |

@@ -1,0 +1,2 @@
+# Managed by Ansible - baseline common
+remember = {{ ((baseline_resolved_settings | default({})).get('baseline_common_pam_password_remember', baseline_common_pam_password_remember)) }}

@@ -4,6 +4,21 @@
   gather_facts: false
   connection: local
   tasks:
+    - name: Create a per-run controller temporary directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: baseline-run-
+        path: "{{ lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true) }}"
+      register: baseline_controller_temp
+      changed_when: false
+      check_mode: false
+      tags: [always]
+
+    - name: Remember the per-run controller temporary directory
+      ansible.builtin.set_fact:
+        baseline_controller_dir: "{{ baseline_controller_temp.path }}"
+      tags: [always]
+
     - name: Collect inventory hosts marked baseline_enabled
       ansible.builtin.set_fact:
         baseline_inventory_hosts: >-
@@ -61,7 +76,7 @@
   gather_facts: false
   connection: local
   vars:
-    baseline_key_path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ inventory_hostname }}.key"
+    baseline_key_path: "{{ hostvars['localhost'].baseline_controller_dir }}/baseline-{{ inventory_hostname }}.key"
   tasks:
     - name: Resolve the fake connection and drop the temporary key
       when: baseline_fake_openbao is defined
@@ -90,23 +105,24 @@
   gather_facts: false
   connection: local
   vars:
-    baseline_key_path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ inventory_hostname }}.key"
+    baseline_key_path: "{{ hostvars['localhost'].baseline_controller_dir }}/baseline-{{ inventory_hostname }}.key"
   tasks:
     - name: Read the connection facts from OpenBao and write the temporary key
       when: baseline_fake_openbao is not defined
       tags: [always]
       block:
-        # 모든 호스트가 접속에 실패하면 플레이북이 끝나 뒤의 정리 플레이가 돌지 않는다. 그때 남은 키는 다음 실행이 12시간 뒤 지운다.
-        - name: Find stale temporary keys left by aborted runs
+        # 모든 호스트가 접속에 실패하면 플레이북이 끝나 뒤의 정리 플레이가 돌지 않는다. 그때 남은 파일은 다음 실행이 12시간 뒤 지운다.
+        - name: Find stale temporary files left by aborted runs
           ansible.builtin.find:
             paths: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}"
-            patterns: ['baseline-*.key']
+            patterns: ['baseline-*.key', 'baseline-run-*']
+            file_type: any
             age: 12h
           register: baseline_stale_keys
           check_mode: false
           run_once: true
 
-        - name: Remove stale temporary keys
+        - name: Remove stale temporary files and per-run directories
           ansible.builtin.file:
             path: "{{ item.path }}"
             state: absent
@@ -137,8 +153,6 @@
             ansible_user: "{{ baseline_connection.user }}"
             ansible_ssh_private_key_file: "{{ baseline_key_path }}"
             ansible_python_interpreter: "{{ baseline_connection.python_interpreter }}"
-            # shortcut: 새 호스트 키를 받아들인다. 기존 프로비저닝 템플릿과 같다. known_hosts를 운영하게 되면 켠다.
-            ansible_ssh_common_args: "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
           no_log: true
 
         - name: Publish the privilege escalation
@@ -148,6 +162,102 @@
           when: baseline_connection.become_method != ''
           no_log: true
 
+- name: Resolve baseline option values
+  hosts: baseline_targets
+  gather_facts: false
+  connection: local
+  tags: [always]
+  vars:
+    baseline_known_hosts_path: >-
+      {{ hostvars['localhost'].baseline_controller_dir }}/baseline-{{ inventory_hostname }}.known_hosts
+  tasks:
+    - name: Resolve baseline options from the fake OpenBao documents
+      when: baseline_fake_openbao is defined
+      ppzxc.baseline.baseline_config:
+        host: "{{ inventory_hostname }}"
+        inventory: >-
+          {{ hostvars[inventory_hostname] | dict2items | selectattr('key', 'match', '^baseline_')
+          | items2dict }}
+        use_fake: true
+        fake_common: "{{ baseline_fake_common_options | default({}) }}"
+        fake_host: >-
+          {{ baseline_fake_openbao[inventory_hostname].get('asset', {}).get('baseline', {}).get('options', {}) }}
+        fake_secret_common: "{{ baseline_fake_secret_common_options | default({}) }}"
+        fake_secret_host: "{{ baseline_fake_openbao[inventory_hostname].get('secret_options', {}) }}"
+      register: baseline_config_fake_result
+      no_log: true
+
+    - name: Resolve baseline options from OpenBao and the inventory
+      when: baseline_fake_openbao is not defined
+      ppzxc.baseline.baseline_config:
+        host: "{{ inventory_hostname }}"
+        inventory: >-
+          {{ hostvars[inventory_hostname] | dict2items | selectattr('key', 'match', '^baseline_')
+          | items2dict }}
+      register: baseline_config_real_result
+      no_log: true
+
+    - name: Apply the resolved baseline options from fake documents as host facts
+      when: baseline_fake_openbao is defined
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ baseline_config_fake_result.settings | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      no_log: true
+
+    - name: Apply the resolved baseline options from OpenBao as host facts
+      when: baseline_fake_openbao is not defined
+      ansible.builtin.set_fact:
+        "{{ item.key }}": "{{ item.value }}"
+      loop: "{{ baseline_config_real_result.settings | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      no_log: true
+
+    - name: Remember the resolved baseline options as one mapping
+      ansible.builtin.set_fact:
+        baseline_resolved_settings: >-
+          {{ (baseline_config_fake_result.settings if baseline_fake_openbao is defined
+              else baseline_config_real_result.settings) | default({}) }}
+      no_log: true
+
+    - name: Resolve the SSH host key verification arguments
+      ansible.builtin.set_fact:
+        _baseline_host_key_policy: >-
+          {{ (baseline_resolved_settings | default({})).get('baseline_access_security_host_key_verification',
+             baseline_access_security_host_key_verification | default('known_hosts'))
+          | ppzxc.baseline.host_key_args(
+              known_hosts=(baseline_resolved_settings | default({})).get('baseline_access_security_known_hosts',
+                baseline_access_security_known_hosts | default('')),
+              known_hosts_path=baseline_known_hosts_path,
+              bootstrap_unverified=(baseline_resolved_settings | default({})).get(
+                'baseline_access_security_bootstrap_allow_unverified_host_key',
+                baseline_access_security_bootstrap_allow_unverified_host_key | default(false))) }}
+
+    - name: Publish the SSH host key verification arguments
+      ansible.builtin.set_fact:
+        ansible_ssh_common_args: "{{ _baseline_host_key_policy.args }}"
+
+    - name: Write the temporary known_hosts file on the controller
+      when: _baseline_host_key_policy.write_known_hosts | bool
+      ansible.builtin.copy:
+        content: >-
+          {{ ((baseline_resolved_settings | default({})).get('baseline_access_security_known_hosts',
+              baseline_access_security_known_hosts | default(''))) ~ '\n' }}
+        dest: "{{ baseline_known_hosts_path }}"
+        mode: "0600"
+      delegate_to: localhost
+      changed_when: false
+      check_mode: false
+
+    - name: Warn that the bootstrap host key exception is active
+      when: _baseline_host_key_policy.unverified | bool
+      ansible.builtin.debug:
+        msg: >-
+          경고: {{ inventory_hostname }} 자동화 접속이 명시적 부트스트랩 예외로 호스트 키를 검증하지 않습니다.
+          전환 뒤 known_hosts 또는 SSH CA 정책으로 바꾸십시오.
+
 - name: Preview OpenBao or inventory targets
   ansible.builtin.import_playbook: baseline_preview.yml
   when: hostvars['localhost'].baseline_check_only | bool
@@ -156,17 +266,17 @@
   ansible.builtin.import_playbook: baseline_apply.yml
   when: not (hostvars['localhost'].baseline_check_only | bool)
 
-# localhost에서 돈다. 접속에 실패해 뒤 플레이에서 빠진 호스트의 키도 지운다.
-- name: Remove the temporary keys
+# localhost에서 돈다. 접속에 실패해 뒤 플레이에서 빠진 호스트의 파일도 지운다.
+- name: Remove the temporary files
   hosts: localhost
   gather_facts: false
   connection: local
   tags: [always]
   tasks:
-    - name: Remove the temporary keys
+    - name: Remove the per-run temporary directory
       ansible.builtin.file:
-        path: "{{ (lookup('ansible.builtin.env', 'TMPDIR') | default('/tmp', true)) }}/baseline-{{ item }}.key"
+        path: "{{ baseline_controller_dir }}"
         state: absent
-      loop: "{{ groups['baseline_targets'] | default([]) }}"
-      when: baseline_fake_openbao is not defined
+      when: baseline_controller_dir is defined
+      changed_when: false
       check_mode: false

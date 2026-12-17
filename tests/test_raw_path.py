@@ -1141,7 +1141,7 @@ def test_centos6_and_centos7_only_blocks_are_gated_by_major_version(path, major,
 
 def test_firewall_raw_tasks_respect_firewall_unmanaged():
     outer = [
-        b for b in _load("roles/security/tasks/raw.yml") if "baseline_security_firewall_managed" in str(b.get("when"))
+        b for b in _load("roles/security/tasks/raw.yml") if "_baseline_security_opt_firewall_managed" in str(b.get("when"))
     ]
     assert len(outer) == 1
     inner = {t["name"] for t in _walk(outer[0]["block"]) if "ansible.builtin.raw" in t}
@@ -1185,10 +1185,12 @@ def test_apply_play_detects_first_and_imports_each_role_per_path():
     raw = {r["name"] for r, w in roles if r.get("tasks_from") == "raw"}
     assert raw == {"common", "security"}
     for r, when in roles:
-        assert when == (
-            "baseline_raw_path | bool" if r.get("tasks_from") == "raw" else "not (baseline_raw_path | bool)"
-        ), r
-    assert [r["name"] for r, _ in roles] == [
+        conditions = when if isinstance(when, list) else [when]
+        if r.get("tasks_from") == "raw":
+            assert "baseline_raw_path | bool" in conditions, r
+        else:
+            assert "not (baseline_raw_path | bool)" in conditions, r
+    assert [r["name"] for r, _ in roles][:6] == [
         "common",
         "common",
         "docker_engine",
@@ -1196,6 +1198,7 @@ def test_apply_play_detects_first_and_imports_each_role_per_path():
         "security",
         "access_security",
     ]
+    assert {r.get("tasks_from") for r, _ in roles if r["name"] == "security"} >= {"raw", "integrity.yml", "compliance.yml"}
 
 
 def test_docker_engine_is_off_on_the_raw_path_even_standalone():
@@ -1246,6 +1249,9 @@ def test_raw_audit_rules_have_the_key_set_of_the_watch_key_table():
         "baseline_security_audit_watch_paths": secret,
         "baseline_security_audit_watch_key_paths": watch_key_paths,
         "baseline_security_audit_evidence_watch_paths": evidence,
+        "_baseline_security_opt_audit_watch_paths": secret,
+        "_baseline_security_opt_audit_watch_key_paths": watch_key_paths,
+        "_baseline_security_opt_audit_evidence_watch_paths": evidence,
         "_baseline_security_raw_audit_watch": {"stdout": stdout},
         "_baseline_security_raw_audit_watch_key": {"stdout": stdout},
         "_baseline_security_raw_audit_evidence": {"stdout": stdout},

@@ -1,0 +1,219 @@
+---
+# S14 마무리 무결성 검사와 AIDE 기준선. 모든 베이스라인 설정 변경 뒤(access_security 다음)에 돈다.
+- name: "[SEC-120] Check for SUID and SGID files (read-only)"
+  ansible.builtin.command:
+    argv:
+      - find
+      - /
+      - -xdev
+      - -type
+      - f
+      - -perm
+      - /6000
+      - -print
+  register: baseline_security_integrity_suid
+  changed_when: false
+  check_mode: false
+  when: _baseline_security_opt_integrity_check_enabled | bool
+
+- name: "[SEC-121] Check for world-writable files (read-only)"
+  ansible.builtin.shell: >-
+    find / -xdev -type f -perm -0002
+    -not -path '/proc/*' -not -path '/sys/*' -not -path '/dev/*'
+    -not -path '/run/*' -not -path '/tmp/*' -not -path '/var/tmp/*'
+    -print
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_world_writable
+  changed_when: false
+  check_mode: false
+  when: _baseline_security_opt_integrity_check_enabled | bool
+
+- name: "[SEC-122] Inventory file capabilities (read-only)"
+  ansible.builtin.shell: |
+    if command -v getcap >/dev/null 2>&1; then
+      getcap -r / 2>/dev/null
+      rc=$?
+      printf '__BASELINE_GETCAP_RC__=%s\n' "$rc"
+    else
+      printf '__GETCAP_MISSING__\n'
+      printf '__BASELINE_GETCAP_RC__=127\n'
+    fi
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_capabilities
+  changed_when: false
+  check_mode: false
+  when: _baseline_security_opt_integrity_check_enabled | bool
+
+- name: "[SEC-123] Verify package integrity with rpm -Va or debsums (read-only)"
+  ansible.builtin.shell: |
+    set -u
+    errfile=$(mktemp)
+    if [ -x /usr/bin/rpm ] || [ -x /bin/rpm ]; then
+      rpm -Va 2>"$errfile"
+      rc=$?
+      printf '__BASELINE_PACKAGE_VERIFY_TOOL__=rpm\n'
+      printf '__BASELINE_PACKAGE_VERIFY_RC__=%s\n' "$rc"
+    elif command -v debsums >/dev/null 2>&1; then
+      debsums -c 2>"$errfile"
+      rc=$?
+      printf '__BASELINE_PACKAGE_VERIFY_TOOL__=debsums\n'
+      printf '__BASELINE_PACKAGE_VERIFY_RC__=%s\n' "$rc"
+    else
+      printf '__PACKAGE_VERIFY_UNAVAILABLE__\n'
+      printf '__BASELINE_PACKAGE_VERIFY_RC__=127\n'
+    fi
+    if [ -s "$errfile" ]; then
+      printf '__BASELINE_PACKAGE_VERIFY_STDERR__=1\n'
+    fi
+    rm -f "$errfile"
+  args:
+    executable: /bin/sh
+  register: baseline_security_integrity_packages
+  changed_when: false
+  check_mode: false
+  when: _baseline_security_opt_integrity_check_enabled | bool
+
+- name: "[SEC-124] Report integrity inventory findings"
+  ansible.builtin.set_fact:
+    _baseline_security_integrity_report:
+      host: "{{ inventory_hostname }}"
+      suid_sgid: "{{ baseline_security_integrity_suid.stdout_lines | default([]) }}"
+      world_writable: "{{ baseline_security_integrity_world_writable.stdout_lines | default([]) }}"
+      capabilities: >-
+        {{ baseline_security_integrity_capabilities.stdout_lines | default([])
+        | reject('match', '^__') | list }}
+      package_integrity: >-
+        {{ baseline_security_integrity_packages.stdout_lines | default([])
+        | reject('match', '^__') | list }}
+      capability_query_rc: >-
+        {{ (baseline_security_integrity_capabilities.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_GETCAP_RC__=([0-9]+)$') | first) | default('', true) }}
+      capability_query_error: >-
+        {{ (not ('__GETCAP_MISSING__' in (baseline_security_integrity_capabilities.stdout_lines | default([]))))
+        and ((baseline_security_integrity_capabilities.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_GETCAP_RC__=([0-9]+)$') | first) | default('', true)) not in ['', '0'] }}
+      getcap_missing: >-
+        {{ '__GETCAP_MISSING__' in (baseline_security_integrity_capabilities.stdout_lines | default([])) }}
+      package_verify_tool: >-
+        {{ (baseline_security_integrity_packages.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_TOOL__=([a-z]+)$') | first) | default('', true) }}
+      package_verify_rc: >-
+        {{ (baseline_security_integrity_packages.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_RC__=([0-9]+)$') | first) | default('', true) }}
+      package_verify_error: >-
+        {{ (not ('__PACKAGE_VERIFY_UNAVAILABLE__' in (baseline_security_integrity_packages.stdout_lines | default([]))))
+        and ('__BASELINE_PACKAGE_VERIFY_STDERR__=1' in (baseline_security_integrity_packages.stdout_lines | default([]))
+        or (((baseline_security_integrity_packages.stdout | default('')
+        | regex_findall('(?m)^__BASELINE_PACKAGE_VERIFY_RC__=([0-9]+)$') | first) | default('', true)) not in ['', '0']
+        and ((baseline_security_integrity_packages.stdout_lines | default([])
+        | reject('match', '^__') | list | length) == 0))) }}
+      package_verify_unavailable: >-
+        {{ '__PACKAGE_VERIFY_UNAVAILABLE__' in (baseline_security_integrity_packages.stdout_lines | default([])) }}
+  when: _baseline_security_opt_integrity_check_enabled | bool
+
+- name: "[SEC-125] Install AIDE"
+  ansible.builtin.package:
+    name: aide
+    state: present
+  when:
+    - _baseline_security_opt_aide_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: "[SEC-126] Create the AIDE database directory"
+  ansible.builtin.file:
+    path: /var/lib/aide
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  when: _baseline_security_opt_aide_enabled | bool
+
+- name: "[SEC-127] Initialize the AIDE baseline database after all baseline changes"
+  ansible.builtin.shell: |
+    set -eu
+    config="{{ _baseline_security_aide_config }}"
+    db="{{ _baseline_security_aide_db }}"
+    if [ ! -f "$config" ]; then
+      echo "AIDE configuration file not found: $config" >&2
+      exit 1
+    fi
+    aide --init -c "$config"
+    new=""
+    for candidate in /var/lib/aide/aide.db.new /var/lib/aide/aide.db.new.gz; do
+      if [ -f "$candidate" ]; then new="$candidate"; break; fi
+    done
+    if [ -z "$new" ]; then
+      echo "AIDE initialization did not produce a new database" >&2
+      exit 1
+    fi
+    tmp_db="${db}.tmp"
+    trap 'rm -f "$tmp_db"' EXIT
+    rm -f "$tmp_db"
+    case "$db" in
+      *.gz)
+        case "$new" in
+          *.gz) cp -f "$new" "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+          *) gzip -c "$new" > "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+        esac
+        ;;
+      *)
+        case "$new" in
+          *.gz) gzip -dc "$new" > "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+          *) cp -f "$new" "$tmp_db" || { rm -f "$tmp_db"; exit 1; } ;;
+        esac
+        ;;
+    esac
+    if [ ! -s "$tmp_db" ]; then
+      echo "AIDE database conversion failed" >&2
+      rm -f "$tmp_db"
+      exit 1
+    fi
+    mv -f "$tmp_db" "$db"
+    rm -f "$new"
+    test -s "$db"
+  args:
+    executable: /bin/sh
+    creates: "{{ _baseline_security_aide_db }}"
+  when:
+    - _baseline_security_opt_aide_enabled | bool
+    - not (ansible_check_mode | default(false))
+
+- name: "[SEC-128] Deploy the AIDE periodic check schedule"
+  ansible.builtin.copy:
+    dest: /etc/cron.d/baseline-aide
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      {%- set schedule = '17 4 * * *' if _baseline_security_opt_aide_schedule == 'daily' else '17 4 * * 0' -%}
+      # Managed by Ansible - baseline AIDE integrity check
+      SHELL=/bin/sh
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      {{ schedule }} root /usr/sbin/aide --check -c {{ _baseline_security_aide_config }} >/var/log/aide-check.log 2>&1 || logger -t baseline-aide "AIDE failed"
+  when: _baseline_security_opt_aide_enabled | bool
+
+- name: "[SEC-211] Remove the AIDE periodic check schedule when disabled"
+  ansible.builtin.file:
+    path: /etc/cron.d/baseline-aide
+    state: absent
+  when: not (_baseline_security_opt_aide_enabled | bool)
+
+- name: "[SEC-129] Show the integrity and AIDE summary"
+  ansible.builtin.debug:
+    msg: >-
+      무결성 인벤토리 {{ inventory_hostname }}:
+      SUID/SGID={{ _baseline_security_integrity_report.suid_sgid | length }},
+      world-writable={{ _baseline_security_integrity_report.world_writable | length }},
+      capabilities={{ _baseline_security_integrity_report.capabilities | length }},
+      capability-query-rc={{ _baseline_security_integrity_report.capability_query_rc }},
+      capability-query-error={{ _baseline_security_integrity_report.capability_query_error }},
+      package-integrity-lines={{ _baseline_security_integrity_report.package_integrity | length }},
+      package-verify-tool={{ _baseline_security_integrity_report.package_verify_tool }},
+      package-verify-rc={{ _baseline_security_integrity_report.package_verify_rc }},
+      package-verify-error={{ _baseline_security_integrity_report.package_verify_error }},
+      getcap-missing={{ _baseline_security_integrity_report.getcap_missing }},
+      package-verify-unavailable={{ _baseline_security_integrity_report.package_verify_unavailable }},
+      aide={{ _baseline_security_opt_aide_enabled | bool }}
+  when: _baseline_security_opt_integrity_check_enabled | bool

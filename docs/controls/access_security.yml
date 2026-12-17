@@ -1,0 +1,54 @@
+role: access_security
+controls:
+  ACC-001:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-255015
+  ACC-002:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-255015
+  ACC-003:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-255110
+  ACC-004:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-255035
+  ACC-005:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-631015
+  ACC-006:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-631015
+  ACC-007:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-631015
+  ACC-008:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-251035
+  ACC-009:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-251035
+  ACC-009-CHECK:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-251035
+  ACC-009-READ:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-251035
+  ACC-009-TIME:
+    - CIS 5.2.1
+    - NIST IA-2
+    - STIG RHEL-09-251035
+  ACC-010:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255015

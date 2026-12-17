@@ -1,5 +1,5 @@
 # Managed by Ansible - baseline common
 # System-wide shell aliases (/etc/profile.d/99-aliases.sh)
-{% for alias in baseline_common_aliases %}
+{% for alias in ((baseline_resolved_settings | default({})).get('baseline_common_aliases', baseline_common_aliases)) %}
 alias {{ alias.name }}="{{ alias.cmd }}"
 {% endfor %}

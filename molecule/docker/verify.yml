@@ -29,6 +29,11 @@
           - daemon['userland-proxy'] is false
           - daemon['metrics-addr'] == '127.0.0.1:9323'
           - daemon['log-opts']['max-size'] == '50m'
+          - daemon['experimental'] is false
+          - daemon['icc'] is false
+          - daemon['no-new-privileges'] is true
+          - daemon['storage-driver'] == 'overlay2'
+          - daemon['selinux-enabled'] is true
 
     - name: Read the management group and the service account
       ansible.builtin.getent:
@@ -44,11 +49,34 @@
           - getent_group['dockermgmt'][1] == '2000'
           - getent_passwd['dockersvc'][1] == '2000'
 
-    - name: The operator belongs to docker and dockermgmt
+    - name: The explicitly authorized account belongs to docker and dockermgmt
       ansible.builtin.command: id -Gn baseline-admin
       register: operator_groups
       changed_when: false
       failed_when: "'docker' not in operator_groups.stdout.split() or 'dockermgmt' not in operator_groups.stdout.split()"
+
+    - name: An operator tier account belongs to dockermgmt but not docker
+      ansible.builtin.command: id -Gn baseline-ops
+      register: ops_groups
+      changed_when: false
+      failed_when: "'docker' in ops_groups.stdout.split() or 'dockermgmt' not in ops_groups.stdout.split()"
+
+    - name: The service account belongs to dockermgmt but not docker by default
+      ansible.builtin.command: id -Gn dockersvc
+      register: svc_groups
+      changed_when: false
+      failed_when: "'docker' in svc_groups.stdout.split() or 'dockermgmt' not in svc_groups.stdout.split()"
+
+    - name: Read the Docker socket permission drop-in
+      ansible.builtin.slurp:
+        src: /etc/systemd/system/docker.socket.d/10-baseline-socket.conf
+      register: socket_dropin
+
+    - name: The Docker socket drop-in enforces root:docker 0660
+      ansible.builtin.assert:
+        that:
+          - "'SocketMode=0660' in (socket_dropin.content | b64decode)"
+          - "'SocketGroup=docker' in (socket_dropin.content | b64decode)"
 
     - name: Stat the service directories
       ansible.builtin.stat:

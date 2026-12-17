@@ -2,6 +2,13 @@
 # OpenBao SSH CA 신뢰와 Boundary 대상 메타데이터. 값 순위는 환경 변수, OpenBao, 인벤토리, 이 기본값이다.
 baseline_access_security_enabled: true
 
+# 자동화 SSH 접속의 호스트 키 검증. known_hosts | ssh_ca | bootstrap_unverified
+baseline_access_security_host_key_verification: known_hosts
+# known_hosts(또는 @cert-authority를 포함한 CA known_hosts) 내용. 비면 OpenSSH 기본 known_hosts를 쓴다.
+baseline_access_security_known_hosts: ""
+# 부트스트랩 호스트 키 미검증 예외. 기본은 금지하고 명시적으로 켤 때만 허용한다.
+baseline_access_security_bootstrap_allow_unverified_host_key: false
+
 # 1. OpenBao SSH CA. 공개키가 비면 CA 신뢰 태스크를 모두 건너뛴다. 공개키는 시크릿이 아니지만 값은 OpenBao에서 받는다.
 baseline_access_security_ssh_ca_enabled: true
 baseline_access_security_ssh_ca_public_key: ""

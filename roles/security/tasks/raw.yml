@@ -5,11 +5,31 @@
 # raw는 check 모드를 지원하지 않아 --check에서 모든 raw 태스크를 건너뛴다. 어떤 raw 태스크도 check_mode: false를 두지 않는다.
 # 현대 경로의 sshd 출발지 제한(SEC-070~074), journald 영구 저장(SEC-053/054), auditd 로테이션(SEC-081)은 raw 대응이 없다.
 
+- name: "[SEC-130] Warn that integrity checks and AIDE are not applied on the raw path"
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: requested features are not applied on the raw provisioning path (CentOS 6/7):
+      integrity_check={{ _baseline_security_opt_integrity_check_enabled | bool }},
+      aide={{ _baseline_security_opt_aide_enabled | bool }}. Run them from a modern managed host or offline audit.
+  when: >-
+    (_baseline_security_opt_integrity_check_enabled | bool)
+    or (_baseline_security_opt_aide_enabled | bool)
+
+- name: "[SEC-206] Warn that logging hardening options are not applied on the raw path (raw)"
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: journald retention options, rsyslog remote TLS, log file permission enforcement
+      and baseline logrotate are not applied on the raw provisioning path (CentOS 6/7).
+  when: >-
+    _baseline_security_opt_log_file_permissions_enforce | bool
+    or _baseline_security_opt_logrotate_enabled | bool
+    or _baseline_security_opt_rsyslog_remote_enabled | bool
+
 # 출발지 제한은 sshd -T 가드와 되돌리기가 있어야 안전한데 raw 경로에는 없다. 원본처럼 raw 호스트에는 적용하지 않고, 조용히 넘어가지 않게 알린다.
 - name: "[SEC-098] Warn that the sshd source restriction is not applied on the raw path"
   ansible.builtin.debug:
     msg: "{{ inventory_hostname }}: baseline_security_ssh_source_allowed is not applied on the raw provisioning path (CentOS 6/7)."
-  when: baseline_security_ssh_source_allowed | default([]) | length > 0
+  when: _baseline_security_opt_ssh_source_allowed | default([]) | length > 0
   tags: [ssh]
 
 # 1. SSH 하드닝. 현재 파일을 읽어 lineinfile과 같은 방식으로 지시어를 바꾼 뒤, sshd -t로 검증한 임시 파일만 옮긴다.
@@ -35,7 +55,7 @@
       vars:
         _content: >-
           {{ (_baseline_security_raw_sshd_current.stdout | default('') | ppzxc.baseline.raw_read_extract)
-          | ppzxc.baseline.raw_set_directives(_baseline_security_ssh_directives) }}
+          | security_sshd_set_directives(_baseline_security_ssh_directives) }}
       ansible.builtin.raw: >-
         {{ _content | ppzxc.baseline.raw_push_cmd(_baseline_security_raw_sshd_config, 'root', 'root', '0600', '/usr/sbin/sshd -t -f %s') }}
       register: _baseline_security_raw_sshd_push
@@ -44,9 +64,24 @@
       failed_when: _baseline_security_raw_sshd_push.rc | default(0) != 0
       notify: Restart sshd (raw)
 
-    # 새 sshd_config가 검증되고 옮겨진 뒤에만 지운다.
-    - name: "[SEC-022] Remove conflicting sshd_config.d drop-in files (raw)"
-      ansible.builtin.raw: "{{ '/etc/ssh/sshd_config.d/01-permitrootlogin.conf' | ppzxc.baseline.raw_rm_cmd }}"
+    # 새 sshd_config가 검증되고 옮겨진 뒤에만 정리한다. drop-in의 다른 사이트 지시어는 보존하고
+    # 이 롤이 관리하는 지시어만 제거한다. 남는 활성 지시어가 없으면 파일을 지운다.
+    - name: "[SEC-022] Remove conflicting sshd_config.d drop-in directives (raw)"
+      ansible.builtin.raw: |
+        for f in /etc/ssh/sshd_config.d/*.conf; do
+          [ -f "$f" ] || continue
+          if grep -Eiq '^[[:space:]]*({{ _baseline_security_sshd_managed_keys | join('|') }})([[:space:]]|=)' "$f"; then
+            tmp="$f.baseline.tmp"
+            grep -Eiv '^[[:space:]]*({{ _baseline_security_sshd_managed_keys | join('|') }})([[:space:]]|=)' "$f" > "$tmp" || true
+            if grep -Eqiv '^[[:space:]]*(#|$)' "$tmp"; then
+              cat "$tmp" > "$f"
+            else
+              rm -f "$f"
+            fi
+            rm -f "$tmp"
+            echo __RAW_CHANGED__
+          fi
+        done
       register: _baseline_security_raw_sshd_dropin
       changed_when: _baseline_security_raw_sshd_dropin.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_security_raw_sshd_dropin.rc | default(0) != 0
@@ -64,9 +99,7 @@
     # visudo -cf로 검증한 임시 파일만 옮기므로 잘못된 정책이 동작 중인 파일을 덮지 않는다.
     - name: "[SEC-027] Configure the sudo timestamp timeout and log file via write-temp/validate/move (raw)"
       vars:
-        _content: |
-          Defaults timestamp_timeout={{ baseline_security_sudo_timestamp_timeout }}
-          Defaults logfile="{{ baseline_security_sudo_log_file }}"
+        _content: "{{ lookup('ansible.builtin.template', 'sudoers-policy.j2') }}"
       ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/sudoers.d/99-security-policy', 'root', 'root', '0440', 'visudo -cf %s') }}"
       register: _baseline_security_raw_sudo_push
       changed_when: >-
@@ -74,10 +107,12 @@
       failed_when: _baseline_security_raw_sudo_push.rc | default(0) != 0
 
     - name: "[SEC-028] Install fail2ban if available (raw)"
-      ansible.builtin.raw: "{{ ['fail2ban'] | ppzxc.baseline.raw_yum_cmd(true) }}"
+      ansible.builtin.raw: "{{ ['fail2ban'] | ppzxc.baseline.raw_yum_cmd(not (_baseline_security_opt_fail2ban_required | bool)) }}"
       register: _baseline_security_raw_fail2ban_install
       changed_when: _baseline_security_raw_fail2ban_install.stdout | default('') | ppzxc.baseline.raw_changed
-      failed_when: false
+      failed_when: >-
+        (_baseline_security_raw_fail2ban_install.rc | default(0) != 0)
+        and (_baseline_security_opt_fail2ban_required | bool)
 
     - name: "[SEC-029] Check whether fail2ban is installed (raw)"
       ansible.builtin.raw: rpm -q fail2ban >/dev/null 2>&1; echo "__RAW_RC__ $?"
@@ -89,7 +124,7 @@
       when: "'__RAW_RC__ 0' in (_baseline_security_raw_fail2ban_installed.stdout | default(''))"
       block:
         - name: "[SEC-030] Ensure fail2ban is enabled and running (raw)"
-          ansible.builtin.raw: "{{ 'fail2ban' | ppzxc.baseline.raw_service_cmd(baseline_security_live | bool) }}"
+          ansible.builtin.raw: "{{ 'fail2ban' | ppzxc.baseline.raw_service_cmd(_baseline_security_opt_live | bool) }}"
           register: _baseline_security_raw_fail2ban_service
           changed_when: _baseline_security_raw_fail2ban_service.stdout | default('') | ppzxc.baseline.raw_changed
           failed_when: _baseline_security_raw_fail2ban_service.rc | default(0) != 0
@@ -115,18 +150,34 @@
 - name: Auditd (raw path)
   tags: [audit]
   block:
+    - name: "[SEC-208] Install auditd when required (raw)"
+      ansible.builtin.raw: "{{ ['audit'] | ppzxc.baseline.raw_yum_cmd }}"
+      register: _baseline_security_raw_audit_install
+      changed_when: _baseline_security_raw_audit_install.stdout | default('') | ppzxc.baseline.raw_changed
+      failed_when: _baseline_security_raw_audit_install.rc | default(0) != 0
+      when: _baseline_security_opt_auditd_required | bool
+
     - name: "[SEC-033] Check whether auditd is installed (raw)"
       ansible.builtin.raw: rpm -q audit >/dev/null 2>&1; echo "__RAW_RC__ $?"
       register: _baseline_security_raw_audit_installed
       changed_when: false
       failed_when: false
 
+    - name: "[SEC-205] Warn that auditd is required but not installed on the raw path (raw)"
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: the audit package is missing on the raw provisioning path (CentOS 6/7);
+          baseline_security_auditd_required={{ _baseline_security_opt_auditd_required | bool }}.
+          Required mode fails here unless the audit package can be installed; optional mode only warns.
+      when: "'__RAW_RC__ 0' not in (_baseline_security_raw_audit_installed.stdout | default(''))"
+      failed_when: (_baseline_security_opt_auditd_required | bool) and not (ansible_check_mode | default(false))
+
     - name: Auditd rules (raw path, installed)
       when: "'__RAW_RC__ 0' in (_baseline_security_raw_audit_installed.stdout | default(''))"
       vars:
         # EL6에는 augenrules가 없어 auditd가 /etc/audit/audit.rules를 바로 읽는다.
         _baseline_security_raw_audit_rules_file: >-
-          {{ baseline_security_audit_rules_file if ansible_facts['distribution_major_version'] | int >= 7 else '/etc/audit/audit.rules' }}
+          {{ _baseline_security_opt_audit_rules_file if ansible_facts['distribution_major_version'] | int >= 7 else '/etc/audit/audit.rules' }}
       block:
         - name: "[SEC-034] Probe the auditd rules hash and mode (raw)"
           ansible.builtin.raw: "{{ _baseline_security_raw_audit_rules_file | ppzxc.baseline.raw_probe_cmd }}"
@@ -135,7 +186,7 @@
           failed_when: false
 
         - name: "[SEC-096] Probe which audit watch paths exist (raw)"
-          ansible.builtin.raw: "{{ baseline_security_audit_watch_paths | ppzxc.baseline.raw_exists_cmd }}"
+          ansible.builtin.raw: "{{ _baseline_security_opt_audit_watch_paths | ppzxc.baseline.raw_exists_cmd }}"
           register: _baseline_security_raw_audit_watch
           changed_when: false
           failed_when: false
@@ -143,14 +194,14 @@
         - name: "[SEC-097] Keep only existing audit watch paths (raw)"
           ansible.builtin.set_fact:
             _baseline_security_audit_watch_paths_effective: >-
-              {{ baseline_security_audit_watch_paths
+              {{ _baseline_security_opt_audit_watch_paths
               | select('in', _baseline_security_raw_audit_watch.stdout | default('') | ppzxc.baseline.raw_exists_found) | list }}
 
         # authorized_keys의 홈은 /home/<이름>이 아니라 getent passwd가 알려준 값이다.
         - name: "[SEC-092] Probe which audit watch key paths exist (raw)"
           ansible.builtin.raw: >-
-            {{ baseline_security_audit_watch_key_paths | dict2items | rejectattr('key', 'equalto', 'ssh_keys') | map(attribute='value') | flatten
-            | ppzxc.baseline.raw_ssh_key_exists_cmd((['root'] + baseline_security_audit_ssh_key_accounts) | unique) }}
+            {{ _baseline_security_opt_audit_watch_key_paths | dict2items | rejectattr('key', 'equalto', 'ssh_keys') | map(attribute='value') | flatten
+            | ppzxc.baseline.raw_ssh_key_exists_cmd((['root'] + _baseline_security_opt_audit_ssh_key_accounts) | unique) }}
           register: _baseline_security_raw_audit_watch_key
           changed_when: false
           failed_when: false
@@ -160,14 +211,14 @@
             _baseline_security_audit_watch_key_paths_effective: >-
               {%- set found = _baseline_security_raw_audit_watch_key.stdout | default('') | ppzxc.baseline.raw_exists_found -%}
               {%- set r = [] -%}
-              {%- for key, paths in baseline_security_audit_watch_key_paths.items() if key != 'ssh_keys' -%}
+              {%- for key, paths in _baseline_security_opt_audit_watch_key_paths.items() if key != 'ssh_keys' -%}
               {%- for p in paths if p in found -%}{%- set _ = r.append({'key': key, 'path': p}) -%}{%- endfor -%}
               {%- endfor -%}
               {%- for p in found if p.endswith('/.ssh/authorized_keys') -%}{%- set _ = r.append({'key': 'ssh_keys', 'path': p}) -%}{%- endfor -%}
               {{ r | to_json }}
 
         - name: "[SEC-094] Probe which audit evidence watch paths exist (raw)"
-          ansible.builtin.raw: "{{ baseline_security_audit_evidence_watch_paths | map(attribute='path') | list | ppzxc.baseline.raw_exists_cmd }}"
+          ansible.builtin.raw: "{{ _baseline_security_opt_audit_evidence_watch_paths | map(attribute='path') | list | ppzxc.baseline.raw_exists_cmd }}"
           register: _baseline_security_raw_audit_evidence
           changed_when: false
           failed_when: false
@@ -175,7 +226,7 @@
         - name: "[SEC-095] Keep only existing evidence watch paths (raw)"
           ansible.builtin.set_fact:
             _baseline_security_audit_evidence_watch_paths_effective: >-
-              {{ baseline_security_audit_evidence_watch_paths
+              {{ _baseline_security_opt_audit_evidence_watch_paths
               | selectattr('path', 'in', _baseline_security_raw_audit_evidence.stdout | default('') | ppzxc.baseline.raw_exists_found) | list }}
 
         - name: "[SEC-035] Deploy the auditd rules via write-temp/validate/move (raw)"
@@ -189,14 +240,14 @@
           notify: Load audit rules (raw)
 
         - name: "[SEC-036] Ensure auditd is enabled and running (raw)"
-          ansible.builtin.raw: "{{ 'auditd' | ppzxc.baseline.raw_service_cmd(baseline_security_live | bool) }}"
+          ansible.builtin.raw: "{{ 'auditd' | ppzxc.baseline.raw_service_cmd(_baseline_security_opt_live | bool) }}"
           register: _baseline_security_raw_auditd_service
           changed_when: _baseline_security_raw_auditd_service.stdout | default('') | ppzxc.baseline.raw_changed
           failed_when: _baseline_security_raw_auditd_service.rc | default(0) != 0
 
 # 4. 방화벽. firewall_unmanaged 그룹은 건드리지 않는다. 입력과 파생 값은 현대 경로와 같다.
 - name: Firewall unless the host is in firewall_unmanaged (raw path)
-  when: baseline_security_firewall_managed | bool
+  when: _baseline_security_opt_firewall_managed | bool
   tags: [firewall]
   block:
     # CentOS 6. 확인한 뒤 확실히 없을 때만 넣으므로 다시 돌려도 바뀌지 않는다. 답하지 못한 확인은 플레이를 멈춘다.
@@ -255,7 +306,7 @@
           failed_when: _baseline_security_raw_firewalld_install.rc | default(0) != 0
 
         - name: "[SEC-043] Ensure firewalld is enabled and running (CentOS 7, raw)"
-          ansible.builtin.raw: "{{ 'firewalld' | ppzxc.baseline.raw_service_cmd(baseline_security_live | bool) }}"
+          ansible.builtin.raw: "{{ 'firewalld' | ppzxc.baseline.raw_service_cmd(_baseline_security_opt_live | bool) }}"
           register: _baseline_security_raw_firewalld_service
           changed_when: _baseline_security_raw_firewalld_service.stdout | default('') | ppzxc.baseline.raw_changed
           failed_when: _baseline_security_raw_firewalld_service.rc | default(0) != 0
@@ -265,27 +316,27 @@
           register: _baseline_security_raw_firewalld_masq
           changed_when: _baseline_security_raw_firewalld_masq.stdout | default('') | ppzxc.baseline.raw_changed
           failed_when: _baseline_security_raw_firewalld_masq.rc | default(0) != 0
-          when: baseline_security_live | bool
+          when: _baseline_security_opt_live | bool
           notify: Reload firewalld (raw)
 
         - name: "[SEC-050] Build the firewalld rule plan (CentOS 7, raw)"
           ansible.builtin.set_fact:
             _baseline_security_raw_firewalld_plan: >-
               {{ {
-                'interface': baseline_security_firewall_interface,
-                'drop_unbind_interfaces': baseline_security_firewall_drop_unbind_interfaces,
-                'interface_zone': baseline_security_firewall_interface_zone,
-                'source_zone': baseline_security_firewall_source_zone,
-                'ssh_port': baseline_security_ssh_port,
-                'ssh_allowed_source_ips': baseline_security_ssh_allowed_source_ips,
-                'stale_source_ips': baseline_security_firewall_stale_source_ips,
-                'allowed_services': baseline_security_firewall_allowed_services,
-                'allowed_tcp_ports': baseline_security_firewall_allowed_tcp_ports,
-                'ingress_rules': baseline_security_firewall_ingress_rules,
-                'monitoring_subnets': baseline_security_firewall_monitoring_subnets,
-                'dmz_ports': baseline_security_firewall_dmz_ports,
-                'internal_subnets': baseline_security_firewall_internal_subnets,
-                'internal_ports': baseline_security_firewall_internal_ports,
+                'interface': _baseline_security_opt_firewall_interface,
+                'drop_unbind_interfaces': _baseline_security_opt_firewall_drop_unbind_interfaces,
+                'interface_zone': _baseline_security_opt_firewall_interface_zone,
+                'source_zone': _baseline_security_opt_firewall_source_zone,
+                'ssh_port': _baseline_security_opt_ssh_port,
+                'ssh_allowed_source_ips': _baseline_security_opt_ssh_allowed_source_ips,
+                'stale_source_ips': _baseline_security_opt_firewall_stale_source_ips,
+                'allowed_services': _baseline_security_opt_firewall_allowed_services,
+                'allowed_tcp_ports': _baseline_security_opt_firewall_allowed_tcp_ports,
+                'ingress_rules': _baseline_security_opt_firewall_ingress_rules,
+                'monitoring_subnets': _baseline_security_opt_firewall_monitoring_subnets,
+                'dmz_ports': _baseline_security_opt_firewall_dmz_ports,
+                'internal_subnets': _baseline_security_opt_firewall_internal_subnets,
+                'internal_ports': _baseline_security_opt_firewall_internal_ports,
               } | ppzxc.baseline.raw_firewalld_plan }}
 
         - name: "[SEC-046] Probe the firewalld permanent rules (CentOS 7, raw)"
@@ -322,8 +373,15 @@
             (item.state == 'enabled' and (_baseline_security_raw_firewalld_runtime.stdout | default('') | ppzxc.baseline.raw_firewalld_absent)) or
             (item.state == 'disabled' and (_baseline_security_raw_firewalld_runtime.stdout | default('') | ppzxc.baseline.raw_firewalld_present))
           failed_when: _baseline_security_raw_firewalld_runtime.stdout | default('') | ppzxc.baseline.raw_firewalld_failed
-          when: baseline_security_live | bool
+          when: _baseline_security_opt_live | bool
           notify: Reload firewalld (raw)
+
+    - name: "[SEC-207] Warn that firewall pruning, policy shell tasks and IPv6 policy are not applied on the raw path (raw)"
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: baseline_security_firewall_prune_stale, firewalld zone target/logging and
+          UFW/IPv6 policy tasks are not applied on the raw provisioning path (CentOS 6/7). Raw iptables is IPv4 only.
+      when: _baseline_security_opt_firewall_prune_stale | bool
 
 # 5. SELinux. CentOS 7만. 설정 파일의 SELINUX/SELINUXTYPE을 맞추고 실행 중 모드를 맞춘다. CentOS 6은 건드리지 않는다.
 - name: SELinux (CentOS 7, raw)
@@ -332,7 +390,7 @@
     - ansible_facts['distribution_major_version'] | int == 7
   block:
     - name: "[SEC-041] Configure SELinux (CentOS 7, raw)"
-      ansible.builtin.raw: "{{ baseline_security_selinux_mode | ppzxc.baseline.raw_selinux_cmd(baseline_security_selinux_policy) }}"
+      ansible.builtin.raw: "{{ _baseline_security_opt_selinux_mode | ppzxc.baseline.raw_selinux_cmd(_baseline_security_opt_selinux_policy) }}"
       register: _baseline_security_raw_selinux
       changed_when: _baseline_security_raw_selinux.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_security_raw_selinux.rc | default(0) != 0

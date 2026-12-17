@@ -1,0 +1,666 @@
+role: security
+controls:
+  SEC-001:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-001-DROPIN:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-002:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-003:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-003-SERVICES:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-004:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-005:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251010
+  SEC-006:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251015
+  SEC-006-IFACE:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-006-MASQ:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-007:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-007-SERVICES:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-007-SSH:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-009:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-010:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-011:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431015
+  SEC-012:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-013:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653015
+  SEC-014:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432015
+  SEC-015:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-016:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-017:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-018:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-019:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-020:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-020-RICH:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-022:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-023:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-024:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-025:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-026:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432015
+  SEC-027:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432015
+  SEC-028:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-029:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-030:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-031:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-032:
+    - CIS 4.1.1
+    - NIST SC-7
+    - STIG RHEL-09-251030
+  SEC-033:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-034:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-035:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-036:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653015
+  SEC-037:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-038:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-039:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-040:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-041:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431015
+  SEC-042:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251010
+  SEC-043:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251015
+  SEC-045:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-046:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-047:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-048:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-050:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-051:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-053:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-211040
+  SEC-054:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-211040
+  SEC-055:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-056:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-070:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-071:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-072:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-073:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-074:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-080:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-211040
+  SEC-081:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653030
+  SEC-082:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-083:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-084:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-085:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275
+  SEC-090:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-091:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-092:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-093:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-094:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-095:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-096:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-097:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-098:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-100:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-101:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653110
+  SEC-110:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-111:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-112:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-113:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-114:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-115:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-116:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-120:
+    - CIS 6.1.1
+    - NIST SI-7
+    - STIG RHEL-09-232010
+  SEC-121:
+    - CIS 6.1.1
+    - NIST SI-7
+    - STIG RHEL-09-232240
+  SEC-122:
+    - CIS 6.1.1
+    - NIST SI-7
+    - STIG RHEL-09-232190
+  SEC-123:
+    - CIS 6.1.1
+    - NIST SI-7
+    - STIG RHEL-09-214030
+  SEC-124:
+    - CIS 6.1.1
+    - NIST SI-7
+    - STIG RHEL-09-214030
+  SEC-125:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651010
+  SEC-126:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651020
+  SEC-127:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-128:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-129:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-130:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-140:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432015
+  SEC-141:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432030
+  SEC-142:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432030
+  SEC-143:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432030
+  SEC-144:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432035
+  SEC-145:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432035
+  SEC-146:
+    - CIS 5.3.1
+    - NIST AC-6
+    - STIG RHEL-09-432035
+  SEC-150:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-151:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255115
+  SEC-152:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255120
+  SEC-153:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255120
+  SEC-154:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255125
+  SEC-155:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-156:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-157:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255055
+  SEC-158:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255055
+  SEC-160:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-161:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-162:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-163:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-164:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-165:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-166:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-170:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-171:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-172:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-173:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-174:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-175:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-176:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-180:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-181:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-182:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-183:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-184:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-185:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-186:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-187:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-190:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-191:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-192:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-193:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-194:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-653090
+  SEC-195:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-653030
+  SEC-196:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-653030
+  SEC-197:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-653030
+  SEC-198:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-653030
+  SEC-200:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-201:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-202:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-203:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-204:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653020
+  SEC-205:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-206:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652020
+  SEC-207:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-208:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653010
+  SEC-209:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-653020
+  SEC-210:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-651015
+  SEC-211:
+    - CIS 4.1.2
+    - NIST SI-7
+    - STIG RHEL-09-651015
+  SEC-212:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-213:
+    - CIS 3.4.1
+    - NIST SC-7
+    - STIG RHEL-09-251020
+  SEC-214:
+    - CIS 4.2.1
+    - NIST AU-6
+    - STIG RHEL-09-652045
+  SEC-215:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431010
+  SEC-216:
+    - CIS 1.6.1
+    - NIST AC-3
+    - STIG RHEL-09-431015
+  SEC-217:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-218:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-219:
+    - CIS 5.2.1
+    - NIST AC-17
+    - STIG RHEL-09-255045
+  SEC-220:
+    - CIS 4.1.2
+    - NIST AU-2
+    - STIG RHEL-09-654275

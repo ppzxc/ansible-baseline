@@ -9,3 +9,17 @@
       ansible.builtin.debug:
         msg: "baseline preview {{ inventory_hostname }} ({{ hostvars['localhost'].baseline_source }})"
       delegate_to: localhost
+
+    - name: Show the host exceptions and approved policy deviations
+      ansible.builtin.debug:
+        msg:
+          host: "{{ inventory_hostname }}"
+          exceptions: >-
+            {{ (baseline_resolved_settings | default({})).get('baseline_security_exceptions',
+               baseline_security_exceptions | default([])) }}
+          expired_exceptions: >-
+            {{ (baseline_resolved_settings | default({})).get('baseline_security_exceptions',
+               baseline_security_exceptions | default([])) | ppzxc.baseline.exceptions_expired }}
+          policy_deviations: >-
+            {{ (lookup('ansible.builtin.file', playbook_dir ~ '/../docs/policy-deviations.yml') | from_yaml).policy_deviations }}
+      delegate_to: localhost

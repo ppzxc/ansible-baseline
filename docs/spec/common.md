@@ -60,3 +60,51 @@
 | [COMMON-055] | Deploy the node environment (/etc/profile.d/98-node-env.sh) via write-temp/validate/move (raw) | molecule:raw |
 | [COMMON-056] | Probe the /etc/environment hash and mode (raw) | molecule:raw |
 | [COMMON-057] | Deploy the node environment (/etc/environment) via write-temp/validate/move (raw) | molecule:raw |
+| [COMMON-060] | Check the OS support matrix and EOL policy | unit |
+| [COMMON-061] | Check root filesystem encryption | unit |
+| [COMMON-062] | Check UEFI Secure Boot | unit |
+| [COMMON-063] | Check required separate partitions | unit |
+| [COMMON-064] | Check mount options | unit |
+| [COMMON-065] | Check bootloader configuration permissions | unit |
+| [COMMON-066] | Apply repository GPG and signature verification policy | unit |
+| [COMMON-067] | Remove legacy packages | unit |
+| [COMMON-068] | Disable unnecessary services | unit |
+| [COMMON-069] | Restrict cron and at access to root | unit |
+| [COMMON-070] | Configure automatic security updates (RedHat) | unit |
+| [COMMON-071] | Configure automatic security updates (Debian) | unit |
+| [COMMON-076] | Apply the kernel module blacklist | unit |
+| [COMMON-077] | Restrict core dumps | unit |
+| [COMMON-078] | Verify live sysctl values match the declared settings | unit |
+| [COMMON-080] | Lock the root account password | unit |
+| [COMMON-081] | Lock system account passwords | unit |
+| [COMMON-082] | Validate local account security | unit |
+| [COMMON-083] | Configure login.defs password and umask policy | unit |
+| [COMMON-084] | Configure PAM password quality and history (Debian) | unit |
+| [COMMON-085] | Configure PAM faillock (Debian) | unit |
+| [COMMON-086] | Enable PAM features with authselect (RedHat) | unit |
+| [COMMON-087] | Configure PAM security settings | unit |
+| [COMMON-088] | Apply the system umask | unit |
+| [COMMON-089] | Set managed home directory permissions | unit |
+| [COMMON-090] | Deploy the login banner | unit |
+| [COMMON-091] | Enforce the explicit legacy OS exception (raw) | unit |
+| [COMMON-092] | Remove legacy packages (raw) | unit |
+| [COMMON-093] | Disable unnecessary services (raw) | unit |
+| [COMMON-094] | Configure the kernel module blacklist via write-temp/validate/move (raw) | unit |
+| [COMMON-095] | Guard root password locking against the current su promotion | unit |
+| [COMMON-096] | Guard the password-required sudo policy against current-run lockout | unit |
+| [COMMON-097] | Install libpam-pwquality before changing the PAM stack (Debian) | unit |
+| [COMMON-098] | Read the PAM authentication stack (Debian) | unit |
+| [COMMON-099] | Ensure the faillock preauth and failure steps in common-auth (Debian) | unit |
+| [COMMON-100] | Probe the managed core dump limit file (raw) | unit |
+| [COMMON-101] | Apply the managed core dump limit (raw) | unit |
+| [COMMON-102] | Remove the managed core dump limit when disabled (raw) | unit |
+| [COMMON-103] | Guard the raw password-required sudo policy against current-run lockout | unit |
+
+## 설치 체크리스트와 검증 경계
+
+- S01 검사는 `roles/common/tasks/preflight.yml`이 `main.yml` 맨 앞에서 실행하며 호스트 설정을 바꾸지 않는다. 항목과 옵션 대응은 `docs/install-checklist.md`에 있다.
+- `baseline_common_install_checks_strict: false`는 실패 항목을 경고로 낮춘다. `baseline_common_allow_legacy_os`는 호스트 옵션으로만 CentOS/RHEL 6·7 raw 경로를 허용한다.
+- 컨테이너(`baseline_common_live: false` 또는 container fact)에서는 커널·펌웨어·블록 장치가 필요한 검사를 건너뛴다. 해당 검사는 가짜 fact와 명령 출력으로 단위 시험한다.
+- 패치 정책 책임: `baseline_common_security_updates_enabled: true`이면 이 롤이 `dnf-automatic`(RedHat) 또는 `unattended-upgrades`(Debian/Ubuntu)를 설정한다. `false`이면 이 롤은 손대지 않고 외부 패치·재부팅 체계에 맡긴다. 자동 재부팅은 `baseline_common_automatic_reboot`로 켜며, Debian/Ubuntu는 `baseline_common_automatic_reboot_time`을 사용한다.
+- Raw 경로 지원 범위: OS 예외 게이트, vault 저장소/EPEL 게이트, 패키지 설치·제거, 비활성 서비스, 병합 sysctl과 라이브 맞춤, limits·코어 덤프 제한, 커널 모듈 블랙리스트, 시간 동기화(ntpd/chrony, NTS는 chrony만 실제 지원), 계정·키·sudo를 지원한다. S01 커널·펌웨어·파티션 검사, 저장소 GPG 정책, 자동 보안 업데이트/재부팅, cron/at 제한, PAM·login.defs·배너·홈 권한 강제는 raw 호스트에서 실행하지 않으며 한계를 `roles/common/tasks/raw.yml`에 명시한다.
+- `COMMON-014`/`COMMON-030`은 기본적으로 비밀번호 재인증 sudo(`ALL=(ALL) ALL`)를 쓰고, `baseline_security_sudo_nopasswd_accounts`에 명시한 자동화 계정만 `NOPASSWD:ALL`을 받는다.

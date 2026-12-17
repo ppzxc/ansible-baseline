@@ -40,6 +40,14 @@
   hosts: all
   gather_facts: false
   tasks:
+    - name: Enable EPEL for fail2ban in the test container
+      ansible.builtin.dnf:
+        name: [epel-release]
+        state: present
+    - name: Install fail2ban for the required-mode hardening check
+      ansible.builtin.dnf:
+        name: [fail2ban]
+        state: present
     - name: Install sshd and the ssh client
       ansible.builtin.dnf:
         name: [openssh-server, openssh-clients, firewalld]

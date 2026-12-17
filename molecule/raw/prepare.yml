@@ -11,6 +11,14 @@
         mode: "0644"
 
     # sshd -t 검증과 감시 키 경로(auditd, rsyslog, firewalld 설정)가 있어야 하는 패키지. 데몬은 띄우지 않는다.
+    - name: Enable EPEL for fail2ban in the raw test container
+      ansible.builtin.dnf:
+        name: [epel-release]
+        state: present
+    - name: Install fail2ban for the required-mode raw hardening check
+      ansible.builtin.dnf:
+        name: [fail2ban]
+        state: present
     - name: Install sshd, audit, rsyslog and firewalld
       ansible.builtin.dnf:
         name: [openssh-server, audit, rsyslog, firewalld]

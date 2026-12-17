@@ -32,6 +32,8 @@ provisioner:
       raw-rockylinux9:
         raw_provisioning_path: true
         baseline_raw_release_file: /etc/baseline-raw-release
+        baseline_common_allow_legacy_os: true
+        baseline_security_sudo_nopasswd_accounts: [baseline-admin]
         # 컨테이너는 호스트 커널과 시계를 공유한다. sysctl 반영과 데몬 시작은 건너뛰고 설정과 enable만 본다.
         baseline_common_live: false
         baseline_security_live: false

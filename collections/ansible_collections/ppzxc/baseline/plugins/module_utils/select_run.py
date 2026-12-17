@@ -81,8 +81,14 @@ def enabled_host_names(docs: Mapping[str, Any]) -> list[str]:
         if "baseline" not in document:
             continue
         block = document["baseline"]
-        unknown = sorted(set(block) - {"enabled"}) if isinstance(block, Mapping) else []
-        if not isinstance(block, Mapping) or not isinstance(block.get("enabled"), bool) or unknown:
+        unknown = sorted(set(block) - {"enabled", "options"}) if isinstance(block, Mapping) else []
+        options_ok = not isinstance(block, Mapping) or "options" not in block or isinstance(block["options"], Mapping)
+        if (
+            not isinstance(block, Mapping)
+            or not isinstance(block.get("enabled"), bool)
+            or unknown
+            or not options_ok
+        ):
             problems.append(name)
             continue
         if block["enabled"]:

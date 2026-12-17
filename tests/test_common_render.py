@@ -29,6 +29,7 @@ DEFAULTS = {
 def _render(template: str, **ctx: object) -> str:
     env = Environment(loader=FileSystemLoader(str(TEMPLATES)), keep_trailing_newline=True, trim_blocks=True)
     env.filters["ppzxc.baseline.node_role_from_groups"] = node_role_from_groups
+    env.filters["bool"] = lambda value: value if isinstance(value, bool) else str(value).strip().lower() in ("true", "1", "yes", "on")
     return env.get_template(template).render(**{**DEFAULTS, **ctx})
 
 
@@ -65,6 +66,23 @@ def test_node_role_skips_selection_groups(groups: list[str] | None, expected: st
 def test_explicit_node_role_wins() -> None:
     out = _render("node-env.j2", baseline_common_export="", baseline_common_node={"role": "db"})
     assert 'NODE_ROLE="db"' in out
+
+
+def test_templates_prefer_resolved_gate_settings_over_direct_variables() -> None:
+    out = _render(
+        "chrony.conf.j2",
+        baseline_common_ntp_pools=["direct-pool.example.com"],
+        baseline_common_ntp_servers=["direct-server.example.com"],
+        baseline_common_ntp_nts_enabled=False,
+        baseline_resolved_settings={
+            "baseline_common_ntp_pools": ["resolved-pool.example.com"],
+            "baseline_common_ntp_servers": ["resolved-server.example.com"],
+            "baseline_common_ntp_nts_enabled": True,
+        },
+    )
+    assert "pool resolved-pool.example.com iburst nts" in out
+    assert "server resolved-server.example.com iburst nts" in out
+    assert "direct-" not in out
 
 
 def test_node_environment_has_no_otlp_endpoint() -> None:

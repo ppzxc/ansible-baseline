@@ -1,0 +1,5 @@
+# Managed by Ansible - baseline common
+{% for module in ((baseline_resolved_settings | default({})).get('baseline_common_kernel_modules_blacklist', baseline_common_kernel_modules_blacklist)) %}
+install {{ module }} /bin/true
+blacklist {{ module }}
+{% endfor %}

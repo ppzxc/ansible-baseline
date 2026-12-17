@@ -1,0 +1,193 @@
+---
+# S01 설치 시점 기준선 사전 검증. 모두 읽기 전용이며 파티션·암호화·부팅 구성을 바꾸지 않는다.
+# 커널·펌웨어·블록 장치가 없는 컨테이너(baseline_common_live=false 또는 container fact)는
+# OS 검사만 하고 나머지는 건너뛴다. 한계는 docs/install-checklist.md에 적는다.
+- name: "[COMMON-060] Check the OS support matrix and EOL policy"
+  vars:
+    _issues: >-
+      {{ ansible_facts
+      | ppzxc.baseline.os_support_findings(
+          _baseline_common_options.get('baseline_common_os_support_matrix', baseline_common_os_support_matrix),
+          _baseline_common_options.get('baseline_common_allow_legacy_os', baseline_common_allow_legacy_os))
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail on unsupported or EOL OS when strict checks are enabled
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about OS support policy findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
+
+- name: Probe the root filesystem encryption state
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - >-
+        src=$(findmnt -no SOURCE / 2>/dev/null); fs=$(findmnt -no FSTYPE / 2>/dev/null);
+        types=$(lsblk -ns -o TYPE "$src" 2>/dev/null | tr '\n' ',' | sed 's/,$//');
+        dm=$(cat "/sys/block/$(basename "$(readlink -f "$src" 2>/dev/null)")/dm/uuid" 2>/dev/null);
+        printf 'SOURCE=%s\nFSTYPE=%s\nTYPES=%s\nDM_UUID=%s\n' "$src" "$fs" "$types" "$dm"
+  register: _baseline_common_root_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _baseline_common_check_kernel | bool
+
+- name: "[COMMON-061] Check root filesystem encryption"
+  when:
+    - _baseline_common_check_kernel | bool
+    - _baseline_common_options.get('baseline_common_require_encrypted_root', baseline_common_require_encrypted_root) | bool
+  vars:
+    _issues: >-
+      {{ _baseline_common_root_probe.stdout | default('')
+      | ppzxc.baseline.root_encryption_findings(false)
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail when the root filesystem is not encrypted
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about root encryption findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
+
+- name: Probe the UEFI Secure Boot state
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - >-
+        if [ -d /sys/firmware/efi ]; then
+        if [ -r /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c ]; then
+        v=$(od -An -t u1 -j4 -N1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | tr -d ' ');
+        if [ "$v" = "1" ]; then echo secureboot-enabled; else echo secureboot-disabled; fi;
+        else echo unknown; fi; else echo legacy-bios; fi
+  register: _baseline_common_secure_boot_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _baseline_common_check_kernel | bool
+
+- name: "[COMMON-062] Check UEFI Secure Boot"
+  when:
+    - _baseline_common_check_kernel | bool
+    - _baseline_common_options.get('baseline_common_require_secure_boot', baseline_common_require_secure_boot) | bool
+  vars:
+    _issues: >-
+      {{ _baseline_common_secure_boot_probe.stdout | default('')
+      | ppzxc.baseline.secure_boot_findings(false)
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail when UEFI Secure Boot is not enabled
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about Secure Boot findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
+
+- name: Probe the active mounts and filesystems
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - "findmnt -rn -o TARGET,SOURCE,FSTYPE,OPTIONS 2>/dev/null || true"
+  register: _baseline_common_findmnt_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _baseline_common_check_kernel | bool
+
+- name: "[COMMON-063] Check required separate partitions"
+  when:
+    - _baseline_common_check_kernel | bool
+    - _baseline_common_options.get('baseline_common_required_partitions', baseline_common_required_partitions) | length > 0
+  vars:
+    _issues: >-
+      {{ _baseline_common_findmnt_probe.stdout | default('')
+      | ppzxc.baseline.partition_findings(_baseline_common_options.get('baseline_common_required_partitions', baseline_common_required_partitions), false)
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail when a required partition is missing
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about partition findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
+
+- name: "[COMMON-064] Check mount options"
+  when:
+    - _baseline_common_check_kernel | bool
+    - _baseline_common_options.get('baseline_common_mount_options', baseline_common_mount_options) | length > 0
+  vars:
+    _issues: >-
+      {{ _baseline_common_findmnt_probe.stdout | default('')
+      | ppzxc.baseline.mount_option_findings(_baseline_common_options.get('baseline_common_mount_options', baseline_common_mount_options), false)
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail when a required mount option is missing
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about mount option findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
+
+- name: Probe the bootloader configuration file modes
+  ansible.builtin.command:
+    argv:
+      - /bin/sh
+      - -c
+      - >-
+        for f in /boot/grub2/grub.cfg /boot/grub/grub.cfg /boot/efi/EFI/*/grub.cfg; do
+        [ -e "$f" ] && printf '%s %s\n' "$f" "$(stat -Lc %a "$f" 2>/dev/null)"; done; true
+  register: _baseline_common_bootloader_probe
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: _baseline_common_check_kernel | bool
+
+- name: "[COMMON-065] Check bootloader configuration permissions"
+  when: _baseline_common_check_kernel | bool
+  vars:
+    _issues: >-
+      {{ _baseline_common_bootloader_probe.stdout | default('')
+      | ppzxc.baseline.bootloader_mode_findings(
+          _baseline_common_options.get('baseline_common_bootloader_require_config_mode', baseline_common_bootloader_require_config_mode),
+          false)
+      | ppzxc.baseline.check_preflight_filter(_baseline_common_options.get('baseline_common_install_checks_strict', baseline_common_install_checks_strict)) }}
+  block:
+    - name: Fail when the bootloader configuration mode is wrong or missing
+      ansible.builtin.assert:
+        that: _issues | selectattr('severity', 'equalto', 'fail') | list | length == 0
+        fail_msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'fail') | map(attribute='message') | join('; ') }}
+        quiet: true
+    - name: Warn about bootloader mode findings
+      ansible.builtin.debug:
+        msg: >-
+          {{ _issues | selectattr('severity', 'equalto', 'warn') | map(attribute='message') | list }}
+      when: _issues | selectattr('severity', 'equalto', 'warn') | list | length > 0
