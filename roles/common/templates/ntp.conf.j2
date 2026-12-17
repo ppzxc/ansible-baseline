@@ -1,6 +1,6 @@
 # Managed by Ansible - baseline common (CentOS 6 ntpd)
 driftfile /var/lib/ntp/drift
-{% if baseline_common_ntp_nts_enabled | default(false) | bool %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_common_ntp_nts_enabled', baseline_common_ntp_nts_enabled)) | default(false) | bool %}
 # NTS is enabled but legacy ntpd does not support NTS. Move to chrony or disable baseline_common_ntp_nts_enabled.
 {% endif %}
 
@@ -10,6 +10,6 @@ restrict 127.0.0.1
 restrict -6 ::1
 
 {# ntpd 4.2.6(CentOS 6)에는 pool 지시어가 없어 풀도 server로 쓴다. #}
-{% for host in baseline_common_ntp_pools + baseline_common_ntp_servers %}
+{% for host in ((baseline_resolved_settings | default({})).get('baseline_common_ntp_pools', baseline_common_ntp_pools)) + ((baseline_resolved_settings | default({})).get('baseline_common_ntp_servers', baseline_common_ntp_servers)) %}
 server {{ host }} iburst
 {% endfor %}

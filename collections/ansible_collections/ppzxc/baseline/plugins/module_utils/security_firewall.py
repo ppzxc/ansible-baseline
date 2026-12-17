@@ -102,6 +102,43 @@ def desired_firewall_state(cfg: dict) -> dict:
     }
 
 
+def _ufw_protocols(rest: list[str]) -> list[str]:
+    """Resolve a UFW rule's protocol. An omitted protocol means both TCP and UDP."""
+    if "proto" in rest:
+        index = rest.index("proto")
+        if index + 1 < len(rest):
+            return [str(rest[index + 1]).lower()]
+    return ["tcp", "udp"]
+
+
+def _ufw_port_rule(rest: list[str], direction: str | None = None) -> list[dict]:
+    """Parse the port/proto part of a UFW allow line, expanding omitted protocols."""
+    if "port" in rest:
+        index = rest.index("port")
+        if index + 1 >= len(rest):
+            return []
+        port = rest[index + 1]
+    else:
+        first = rest[0] if rest else ""
+        if "/" in first:
+            port, proto = first.split("/", 1)
+            rule = {"port": port, "proto": proto.lower()}
+            if direction:
+                rule["direction"] = direction
+            return [rule]
+        if first.isdigit():
+            port = first
+        else:
+            return []
+    rules = []
+    for proto in _ufw_protocols(rest):
+        rule = {"port": port, "proto": proto}
+        if direction:
+            rule["direction"] = direction
+        rules.append(rule)
+    return rules
+
+
 def parse_ufw_added(stdout: str) -> list[dict]:
     """Parse the ``ufw allow ...`` lines printed by ``ufw show added``."""
     rules: list[dict] = []
@@ -116,33 +153,46 @@ def parse_ufw_added(stdout: str) -> list[dict]:
         if len(tokens) < 3 or tokens[0] != "ufw" or tokens[1] != "allow":
             continue
         rest = tokens[2:]
+        direction = None
         if rest and rest[0] == "out":
-            continue
-        if rest and rest[0] == "in":
+            direction = "out"
+            rest = rest[1:]
+        elif rest and rest[0] == "in":
             rest = rest[1:]
         if "#" in rest:
             rest = rest[: rest.index("#")]
         if not rest:
             continue
+        if direction == "out":
+            # SEC-163 manages outgoing port rules only. ``ufw allow out 443/tcp``
+            # and ``ufw allow out to any port 443 proto tcp`` are equivalent.
+            if rest[0] == "to":
+                # Drop a destination ("to any" / "to <addr>") before looking for a port.
+                rules.extend(_ufw_port_rule(rest, direction="out"))
+            else:
+                rules.extend(_ufw_port_rule(rest, direction="out"))
+            continue
         if rest[0] == "from":
             if len(rest) < 2:
                 continue
             source = rest[1]
-            rule: dict = {"from_ip": source}
             if "port" in rest:
-                index = rest.index("port")
-                if index + 1 < len(rest):
-                    rule["port"] = rest[index + 1]
-                    rule["proto"] = rest[rest.index("proto") + 1] if "proto" in rest else "tcp"
-            rules.append(rule)
+                port_rules = _ufw_port_rule(rest)
+                for port_rule in port_rules:
+                    rules.append({"from_ip": source, **port_rule})
+            else:
+                rules.append({"from_ip": source})
+            continue
+        if rest[0] == "to":
+            rules.extend(_ufw_port_rule(rest))
             continue
         first = rest[0]
         if "/" in first:
             port, proto = first.split("/", 1)
             rules.append({"port": port, "proto": proto.lower()})
         elif first.isdigit():
-            rules.append({"port": first, "proto": "tcp"})
-        elif first not in ("to",):
+            rules.extend(_ufw_port_rule(rest))
+        else:
             rules.append({"name": first})
     return rules
 
@@ -167,8 +217,25 @@ def ufw_stale_rules(stdout: str, cfg: dict) -> list[dict]:
         for source in rule.get("sources") or []:
             want_ingress.add((port, proto, _norm_source(source)))
 
+    want_outgoing = {
+        (_norm_port(port).split("/")[0], _norm_port(port).split("/")[1])
+        for port in (cfg.get("allowed_outgoing_tcp_ports") or [])
+    }
+
     stale: list[dict] = []
     for rule in parse_ufw_added(stdout):
+        if rule.get("direction") == "out":
+            key = (str(rule["port"]), str(rule.get("proto", "tcp")).lower())
+            if key not in want_outgoing:
+                stale.append(
+                    {
+                        "kind": "port",
+                        "port": rule["port"],
+                        "proto": rule.get("proto", "tcp"),
+                        "direction": "out",
+                    }
+                )
+            continue
         if "name" in rule:
             if rule["name"] not in want_services:
                 stale.append({"kind": "service", "name": rule["name"]})
@@ -313,3 +380,25 @@ def firewalld_stale_rules(zones: dict, cfg: dict) -> list[dict]:
                 if _RICH_SHAPE.match(normalized) and normalized not in want_rules:
                     stale.append({"zone": zone, "kind": "rich_rule", "value": normalized})
     return stale
+
+
+def merge_firewalld_zones(*zone_sets: dict) -> dict[str, dict]:
+    """Merge runtime and permanent firewalld zone views into one reconciliation input.
+
+    In live mode the runtime view can be missing entries that exist only in the
+    permanent zone XML (for example after a failed reload).  Taking the union
+    ensures the stale-rule computation sees permanent-only allow entries too.
+    """
+    merged: dict[str, dict] = {}
+    for zones in zone_sets:
+        for zone, info in (zones or {}).items():
+            entry = merged.setdefault(
+                zone, {"services": [], "ports": [], "sources": [], "rich_rules": [], "target": ""}
+            )
+            if not entry.get("target") and info.get("target"):
+                entry["target"] = info.get("target", "")
+            for field in ("services", "ports", "sources", "rich_rules"):
+                for value in _zone_values(zones, zone, field):
+                    if value not in entry[field]:
+                        entry[field].append(value)
+    return merged

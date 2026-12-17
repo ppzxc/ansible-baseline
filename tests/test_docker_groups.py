@@ -80,6 +80,9 @@ def test_service_account_docker_membership_is_opt_in() -> None:
     assert "dockersvc" not in declared_docker_members(ACCOUNTS)
     assert "dockersvc" in declared_docker_members(ACCOUNTS, svc_in_docker=True)
     assert "dockersvc" not in declared_docker_members(ACCOUNTS, svc_in_docker=False)
+    conflict = [{"name": "dockersvc", "docker": True, "tier": "admin"}]
+    assert "dockersvc" not in declared_docker_members(conflict, svc_in_docker=False)
+    assert "dockersvc" in declared_docker_members(conflict, svc_in_docker=True)
 
 
 def test_getent_group_parsing_and_missing_groups() -> None:

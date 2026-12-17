@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -72,9 +73,27 @@ def test_boundary_metadata_falls_back_to_ansible_host_without_a_default_route() 
     assert json.loads(text)["ip"] == "198.51.100.5"
 
 
+def _resolve_aliases(ctx: dict[str, object]) -> dict[str, object]:
+    out = dict(ctx)
+    resolved = out.get("_baseline_access_security_options") or out.get("baseline_resolved_settings") or {}
+    for alias, definition in VARS.items():
+        if not isinstance(alias, str) or not alias.startswith("_accopt_"):
+            continue
+        match = re.search(r"\.get\('([^']+)'", str(definition))
+        if not match:
+            continue
+        key = match.group(1)
+        if key in resolved:
+            out[alias] = resolved[key]
+        elif key in out:
+            out[alias] = out[key]
+    return out
+
+
 def _derived(name: str, facts: dict, **overrides: object) -> bool:
     ctx = {**DEFAULTS, **overrides, "ansible_facts": facts}
     ctx["baseline_access_security_boundary_target_port"] = 22
+    ctx = _resolve_aliases(ctx)
     env = Environment()
     env.filters["bool"] = bool
     for derived in ("_baseline_access_security_legacy_ssh", "_baseline_access_security_ca_active"):
@@ -127,7 +146,8 @@ def test_every_ca_task_is_gated_on_the_derived_switch() -> None:
 
 def test_the_ca_key_file_content_is_the_key_with_a_newline() -> None:
     task = next(t for t in TASKS if t["name"].startswith("[ACC-004]"))
-    content = Environment(keep_trailing_newline=True).from_string(task["ansible.builtin.copy"]["content"]).render(baseline_access_security_ssh_ca_public_key=CA_KEY)
+    ctx = _resolve_aliases({"baseline_access_security_ssh_ca_public_key": CA_KEY})
+    content = Environment(keep_trailing_newline=True).from_string(task["ansible.builtin.copy"]["content"]).render(**ctx)
     assert content == CA_KEY + "\n"
 
 
@@ -140,3 +160,29 @@ def test_the_ca_lines_go_before_the_source_restriction_block() -> None:
 def test_defaults_carry_no_key_and_no_account_names() -> None:
     assert DEFAULTS["baseline_access_security_ssh_ca_public_key"] == ""
     assert DEFAULTS["baseline_access_security_allowed_principals"] == ["admin"]
+
+
+def test_access_derived_settings_prefer_resolved_options() -> None:
+    from jinja2 import Environment as JinjaEnvironment
+
+    env = JinjaEnvironment()
+    env.filters["bool"] = bool
+    ctx = {
+        **DEFAULTS,
+        "baseline_access_security_enabled": True,
+        "baseline_access_security_ssh_ca_enabled": True,
+        "baseline_access_security_ssh_ca_public_key": CA_KEY,
+        "baseline_resolved_settings": {"baseline_access_security_enabled": False},
+        "ansible_facts": ROCKY9,
+    }
+    expression = VARS["_baseline_access_security_ca_active"].strip().removeprefix("{{").removesuffix("}}")
+    assert env.compile_expression(expression)(**_resolve_aliases(ctx)) is False
+    alias_expr = str(VARS["_accopt_ssh_ca_public_key"]).strip().removeprefix("{{").removesuffix("}}")
+    alias_value = env.compile_expression(alias_expr)(
+        _baseline_access_security_options={"baseline_access_security_ssh_ca_public_key": "resolved-key"},
+        baseline_access_security_ssh_ca_public_key=CA_KEY,
+    )
+    assert alias_value == "resolved-key"
+    task = next(t for t in TASKS if t["name"].startswith("[ACC-004]"))
+    content = env.from_string(task["ansible.builtin.copy"]["content"]).render(_accopt_ssh_ca_public_key=alias_value)
+    assert content.strip() == "resolved-key"

@@ -55,13 +55,16 @@ def declared_docker_members(
     svc_user: str = "dockersvc",
     svc_in_docker: bool = False,
 ) -> list[str]:
+    svc = str(svc_user).strip()
     names = {
         str(account["name"])
         for account in accounts or []
-        if isinstance(account, Mapping) and has_effective_docker_access(account, require_explicit)
+        if isinstance(account, Mapping)
+        and str(account.get("name", "")) != svc
+        and has_effective_docker_access(account, require_explicit)
     }
-    if _truthy(svc_in_docker) and str(svc_user).strip():
-        names.add(str(svc_user))
+    if _truthy(svc_in_docker) and svc:
+        names.add(svc)
     return sorted(names)
 
 

@@ -19,7 +19,7 @@ Docker 데몬 socket 접근은 호스트 root와 사실상 동등하다. 두 그
 
 - 기본값 `baseline_docker_engine_require_explicit_docker_access: true`에서는 `tier: admin`/`operator`라는 이유만으로 `docker` 그룹에 넣지 않는다(DOC-013). `false`는 기존 호환 동작으로, `docker` 키가 없는 계정에 한해 tier fallback을 허용한다.
 - DOC-019는 `dockermgmt` 그룹만 관리하며 `docker` 그룹을 함께 부여하지 않는다.
-- `dockersvc`는 `dockermgmt`에 속하고 기본적으로 `docker` 그룹에 넣지 않는다(`baseline_docker_engine_dockersvc_in_docker_group: false`). 서비스가 Docker socket에 직접 접근해야 하는 특별한 경우에만 옵션을 true로 켠다. false이면 DOC-029가 현재 그룹을 확인하고 DOC-030이 실제 구성원일 때만 `gpasswd -d`로 제거한다. check 모드에서는 건너뛴다.
+- `dockersvc`는 `dockermgmt`에 속하고 기본적으로 `docker` 그룹에 넣지 않는다(`baseline_docker_engine_dockersvc_in_docker_group: false`). 서비스 계정의 `docker` 그룹 가입 여부는 `baseline_common_accounts`의 별도 선언보다 이 옵션이 우선하며, DOC-013도 서비스 계정을 건너뛴다. 서비스가 Docker socket에 직접 접근해야 하는 특별한 경우에만 옵션을 true로 켠다. false이면 DOC-029가 현재 그룹을 확인하고 DOC-030이 실제 구성원일 때만 `gpasswd -d`로 제거하며 감사도 같은 기준으로 선언 구성원을 계산한다. check 모드에서는 건너뛴다.
 - Docker socket은 `root:{{ socket_group }}` `{{ socket_mode }}`(기본 `root:docker`, `0660`)으로 강제한다. 옵션은 `baseline_docker_engine_socket_group`과 `baseline_docker_engine_socket_mode`다. systemd `docker.socket.d`/`docker.service.d` drop-in(DOC-024~026)이 다음 시작·재시작부터 적용하고, DOC-027/028은 socket이 이미 있으면 현재 socket 소유·모드를 맞춘다.
 - 그룹 감사(DOC-031~033)는 실제 `/etc/group` 구성원과 선언 구성원을 비교해 `missing`/`undeclared`를 보고한다(`baseline_docker_engine_audit_group_members: true`).
 - `baseline_docker_engine_prune_undeclared_docker_members`는 기본 `false`로 보고만 한다. `true`이면 `docker` 그룹의 미선언 구성원을 `gpasswd -d`로 제거한다(DOC-034, root 보호, check 모드 건너뜀).
@@ -46,7 +46,7 @@ Docker 데몬 socket 접근은 호스트 root와 사실상 동등하다. 두 그
 
 - Debian/Ubuntu: DOC-007이 `/etc/apt/keyrings/docker.asc`를 내려받고 DOC-021이 `gpg --batch --show-keys --with-colons`의 `fpr` 목록과 `baseline_docker_engine_gpg_fingerprint`(기본 Docker 공식 공개 지문 `9DC858229FC7DD38854AE2D88D81803C0EBFCD88`)를 대조한다. 일치하지 않거나 비어 있으면 실패한다. check 모드에서는 파일이 아직 없는 새 호스트를 깨지 않도록 건너뛴다.
 - RedHat/Rocky: DOC-003-GPG의 `rpm_key`와 DOC-004 저장소의 `gpgcheck: true`/`gpgkey`를 유지한다.
-- `baseline_docker_engine_package_version`: 빈 문자열이면 `state: latest` 패치 정책이다. 값이 있으면 `docker-ce`와 `docker-ce-cli`를 배포판 구분자(`apt`는 `=`, `dnf`는 `-`)로 해당 버전에 고정하고 `state: present`로 설치한다. `containerd.io`, buildx/Compose 플러그인, `acl`은 별도 버전 체계를 따르므로 이 값으로 고정하지 않는다. 고정 버전은 배포판·아키텍처마다 다르므로 OpenBao/인벤토리에서 호스트별로 관리한다.
+- `baseline_docker_engine_package_version`: 빈 문자열이면 `state: latest` 패치 정책이다. 값이 있으면 `docker-ce`와 `docker-ce-cli`를 배포판 구분자(`apt`는 `=`, `dnf`는 `-`)로 해당 버전에 고정하고 `state: present`로 설치한다. dnf 경로는 고정 버전이 설정된 경우에만 `allow_downgrade: true`로 지정 버전에 수렴하고, 미고정 상태는 다운그레이드하지 않는다. `containerd.io`, buildx/Compose 플러그인, `acl`은 별도 버전 체계를 따르므로 이 값으로 고정하지 않는다. 고정 버전은 배포판·아키텍처마다 다르므로 OpenBao/인벤토리에서 호스트별로 관리한다.
 
 ## 5. Docker 감사 대상 경로(`container_config` 감시 키)
 

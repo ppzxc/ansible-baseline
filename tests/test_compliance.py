@@ -35,7 +35,7 @@ def _task(spec_id: str) -> dict[str, Any]:
 def test_compliance_audit_never_changes_host_configuration() -> None:
     for task in TASKS:
         for module in CHANGE_MODULES & set(task):
-            if module == "ansible.builtin.copy":
+            if module in ("ansible.builtin.copy", "ansible.builtin.file"):
                 assert task.get("delegate_to") == "localhost", task["name"]
             else:
                 raise AssertionError(f"{task['name']} uses {module}")
@@ -44,9 +44,11 @@ def test_compliance_audit_never_changes_host_configuration() -> None:
 def test_compliance_audit_runs_read_only_commands_and_reports_missing_tool() -> None:
     probe = _task("SEC-111")
     assert probe["changed_when"] is False
+    assert probe.get("check_mode") is False
     scan = _task("SEC-113")
     assert scan["changed_when"] is False
-    assert scan["failed_when"] is False
+    assert scan.get("check_mode") is False
+    assert "[0, 2]" in str(scan["failed_when"])
     missing = _task("SEC-112")
     assert "ansible.builtin.fail" in missing
     assert "DATASTREAM=" in missing["when"][1]
@@ -55,12 +57,34 @@ def test_compliance_audit_runs_read_only_commands_and_reports_missing_tool() -> 
 def test_compliance_evidence_is_written_on_the_controller() -> None:
     evidence = _task("SEC-115")
     assert evidence["delegate_to"] == "localhost"
+    directory = next(task for task in TASKS if task.get("name") == "Ensure the compliance evidence directory exists on the controller")
+    assert directory["delegate_to"] == "localhost"
+    assert directory["ansible.builtin.file"]["state"] == "directory"
+    assert TASKS.index(directory) < TASKS.index(evidence)
     summary = _task("SEC-114")
     proof = summary["ansible.builtin.set_fact"]["_baseline_security_compliance_evidence"]
     assert "policy_deviations" in proof
     assert "exceptions" in proof
     shown = _task("SEC-116")
     assert "expired_exceptions" in shown["ansible.builtin.debug"]["msg"]
+
+
+def test_compliance_profile_maps_cis_level1_to_the_level1_profile() -> None:
+    from jinja2 import Environment
+
+    vars_data = yaml.safe_load((ROOT / "roles" / "security" / "vars" / "main.yml").read_text(encoding="utf-8"))
+    expression = vars_data["_baseline_security_compliance_profiles"]["cis_server_l1"]
+    env = Environment()
+    rendered = {}
+    for distro in ("RedHat", "Rocky", "Ubuntu", "Debian"):
+        ctx = {"ansible_facts": {"distribution": distro}}
+        rendered[distro] = env.from_string(expression).render(**ctx).strip()
+    assert rendered["RedHat"] == "xccdf_org.ssgproject.content_profile_cis_server_l1"
+    assert rendered["Rocky"] == "xccdf_org.ssgproject.content_profile_cis_server_l1"
+    assert rendered["Ubuntu"] == "xccdf_org.ssgproject.content_profile_cis_level1_server"
+    assert rendered["Debian"] == "xccdf_org.ssgproject.content_profile_cis"
+    scan = _task("SEC-113")
+    assert "_baseline_security_compliance_profile_id" in str(scan["ansible.builtin.command"]["argv"])
 
 
 def test_exception_validation_is_always_reported() -> None:

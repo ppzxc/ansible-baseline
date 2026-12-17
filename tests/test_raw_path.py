@@ -1141,7 +1141,7 @@ def test_centos6_and_centos7_only_blocks_are_gated_by_major_version(path, major,
 
 def test_firewall_raw_tasks_respect_firewall_unmanaged():
     outer = [
-        b for b in _load("roles/security/tasks/raw.yml") if "baseline_security_firewall_managed" in str(b.get("when"))
+        b for b in _load("roles/security/tasks/raw.yml") if "_secopt_firewall_managed" in str(b.get("when"))
     ]
     assert len(outer) == 1
     inner = {t["name"] for t in _walk(outer[0]["block"]) if "ansible.builtin.raw" in t}
@@ -1249,6 +1249,9 @@ def test_raw_audit_rules_have_the_key_set_of_the_watch_key_table():
         "baseline_security_audit_watch_paths": secret,
         "baseline_security_audit_watch_key_paths": watch_key_paths,
         "baseline_security_audit_evidence_watch_paths": evidence,
+        "_secopt_audit_watch_paths": secret,
+        "_secopt_audit_watch_key_paths": watch_key_paths,
+        "_secopt_audit_evidence_watch_paths": evidence,
         "_baseline_security_raw_audit_watch": {"stdout": stdout},
         "_baseline_security_raw_audit_watch_key": {"stdout": stdout},
         "_baseline_security_raw_audit_evidence": {"stdout": stdout},

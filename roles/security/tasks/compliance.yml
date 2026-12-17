@@ -3,10 +3,13 @@
 - name: "[SEC-110] Validate the host exception registry"
   ansible.builtin.assert:
     that:
-      - (baseline_security_exceptions | default([]) | ppzxc.baseline.exceptions_errors | length) == 0
+      - >-
+        (_secopt_exceptions
+        | default([]) | ppzxc.baseline.exceptions_errors | length) == 0
     fail_msg: >-
       예외 등록부가 올바르지 않습니다:
-      {{ baseline_security_exceptions | default([]) | ppzxc.baseline.exceptions_errors | join('; ') }}
+      {{ _secopt_exceptions
+      | default([]) | ppzxc.baseline.exceptions_errors | join('; ') }}
     quiet: true
 
 - name: "[SEC-111] Locate the OpenSCAP compliance audit tool and datastream (read-only)"
@@ -22,7 +25,10 @@
     executable: /bin/sh
   register: baseline_security_compliance_tool_probe
   changed_when: false
-  when: ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+  check_mode: false
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)
 
 - name: "[SEC-112] Fail when no supported compliance audit tool is available"
   ansible.builtin.fail:
@@ -31,7 +37,9 @@
       호스트에 oscap와 scap-security-guide(또는 Ubuntu USG의 호환 감사 도구)를 설치하거나
       baseline_security_compliance_scan_enabled=false로 두십시오.
   when:
-    - ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+    - >-
+      (_secopt_compliance_scan_enabled
+      | bool) or (_baseline_compliance_only | default(false) | bool)
     - >-
       'DATASTREAM=' not in (baseline_security_compliance_tool_probe.stdout | default(''))
       or 'oscap' not in (baseline_security_compliance_tool_probe.stdout | default(''))
@@ -47,8 +55,12 @@
       - "{{ _baseline_security_compliance_datastream }}"
   register: baseline_security_compliance_scan
   changed_when: false
-  failed_when: false
-  when: ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+  # oscap xccdf eval: rc=0 전체 통과, rc=2 비준수 결과 있음, 그 밖(rc=1)은 평가 실행 오류다.
+  failed_when: (baseline_security_compliance_scan.rc | default(1)) not in [0, 2]
+  check_mode: false
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)
 
 - name: "[SEC-114] Build the compliance evidence summary"
   ansible.builtin.set_fact:
@@ -56,31 +68,55 @@
       {{
         {
           'host': inventory_hostname,
-          'profile': baseline_security_compliance_profile,
+          'profile': _secopt_compliance_profile,
           'tool': 'oscap',
           'results': baseline_security_compliance_scan.stdout | default('') | ppzxc.baseline.oscap_results,
-          'exceptions': baseline_security_exceptions | default([]),
+          'exceptions': _secopt_exceptions | default([]),
           'policy_deviations': lookup('ansible.builtin.file', playbook_dir ~ '/../docs/policy-deviations.yml') | from_yaml,
-          'expired_exceptions': baseline_security_exceptions | default([]) | ppzxc.baseline.exceptions_expired
+          'expired_exceptions': _secopt_exceptions | default([]) | ppzxc.baseline.exceptions_expired
         }
       }}
-  when: ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)
+
+- name: Ensure the compliance evidence directory exists on the controller
+  ansible.builtin.file:
+    path: "{{ (baseline_resolved_settings | default({})).get('baseline_security_compliance_evidence_dir', baseline_security_compliance_evidence_dir) }}"
+    state: directory
+    mode: "0755"
+  delegate_to: localhost
+  check_mode: false
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)
 
 - name: "[SEC-115] Write the compliance evidence on the controller"
   ansible.builtin.copy:
     content: "{{ _baseline_security_compliance_evidence | to_nice_json }}\n"
-    dest: "{{ baseline_security_compliance_evidence_dir }}/{{ inventory_hostname }}.json"
+    dest: >-
+      {{ (baseline_resolved_settings | default({})).get('baseline_security_compliance_evidence_dir',
+      baseline_security_compliance_evidence_dir) }}/{{ inventory_hostname }}.json
     mode: "0644"
   delegate_to: localhost
   changed_when: false
-  when: ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+  check_mode: false
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)
 
 - name: "[SEC-116] Show the compliance summary and expired exceptions"
+  vars:
+    _baseline_security_compliance_profile_name: >-
+      {{ (baseline_resolved_settings | default({})).get('baseline_security_compliance_profile',
+      baseline_security_compliance_profile) }}
   ansible.builtin.debug:
     msg: >-
-      표준 준수 감사 {{ inventory_hostname }}: profile={{ baseline_security_compliance_profile }},
+      표준 준수 감사 {{ inventory_hostname }}: profile={{ _baseline_security_compliance_profile_name }},
       pass={{ _baseline_security_compliance_evidence.results.pass_percentage }}%,
-      exceptions={{ baseline_security_exceptions | default([]) | length }},
+      exceptions={{ (baseline_resolved_settings | default({})).get('baseline_security_exceptions', baseline_security_exceptions) | default([]) | length }},
       expired={{ _baseline_security_compliance_evidence.expired_exceptions | length }},
       policy_deviations={{ _baseline_security_compliance_evidence.policy_deviations.policy_deviations | length }}
-  when: ((baseline_security_compliance_scan_enabled | bool) or (_baseline_compliance_only | default(false) | bool))
+  when: >-
+    (_secopt_compliance_scan_enabled
+    | bool) or (_baseline_compliance_only | default(false) | bool)

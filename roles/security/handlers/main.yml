@@ -12,13 +12,13 @@
   ansible.builtin.service:
     name: firewalld
     state: restarted
-  when: baseline_security_live | bool
+  when: _secopt_live | bool
 
 - name: Reload firewalld
   ansible.builtin.command: firewall-cmd --reload
   register: _baseline_security_reload_firewalld
   changed_when: _baseline_security_reload_firewalld.rc == 0
-  when: baseline_security_live | bool
+  when: _secopt_live | bool
 
 - name: Restart fail2ban
   ansible.builtin.service:
@@ -26,7 +26,7 @@
     state: restarted
     enabled: true
   register: _baseline_security_restart_fail2ban
-  failed_when: _baseline_security_restart_fail2ban is failed and (baseline_security_fail2ban_required | bool)
+  failed_when: _baseline_security_restart_fail2ban is failed and (_secopt_fail2ban_required | bool)
 
 # journald를 다시 켜면 rsyslog와 fail2ban의 journal 읽기가 끊길 수 있어 아래 네 핸들러가 순서대로 돈다.
 # Ansible은 핸들러를 정의한 순서로 실행하므로 순서를 바꾸지 않는다.
@@ -69,13 +69,24 @@
   when: ansible_facts['service_mgr'] == "systemd"
 
 # rsyslog 원격 설정이 바뀌면 재시작한다. journald→rsyslog 핸들러 체인 뒤에 둔다.
+# 재시작 전에 표식을 남기고 성공하면 지운다. 실패하면 표식이 남아 다음 실행에서
+# SEC-193이 재시작 필요를 감지해 같은 입력으로도 다시 시도한다.
 - name: Restart rsyslog
-  ansible.builtin.service:
-    name: rsyslog
-    state: restarted
-  register: _baseline_security_restart_rsyslog
-  failed_when: _baseline_security_restart_rsyslog is failed and (baseline_security_live | bool)
-  when: baseline_security_live | bool
+  ansible.builtin.shell: |
+    set -eu
+    marker=/run/baseline-security-rsyslog-restart-required
+    mkdir -p "$(dirname "$marker")"
+    : > "$marker"
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl restart rsyslog.service
+    else
+      service rsyslog restart
+    fi
+    rm -f "$marker"
+  args:
+    executable: /bin/sh
+  changed_when: true
+  when: _secopt_live | bool
 
 # 감사 규칙 적재. 서비스를 재시작하지 않는다: systemd의 auditd 유닛은 RefuseManualStop=yes라 서비스 모듈의 restart를 거부한다.
 # `augenrules --load`는 rules.d/*.rules를 합쳐 재시작 없이 적재하고, 실패(종료 코드)는 플레이를 실패시킨다.
@@ -104,11 +115,16 @@
   ansible.builtin.assert:
     that:
       - >-
-        (baseline_security_audit_reloaded_probe.stdout | default('')
-        | ppzxc.baseline.audit_rules_probe_drift(baseline_security_audit_rules_declared)) | length == 0
+        ((baseline_security_audit_reloaded_probe.stdout | default('')
+        | security_audit_probe_rules
+        | ppzxc.baseline.audit_rules_probe_drift(baseline_security_audit_rules_declared)) | length == 0)
+        and (not (_secopt_audit_immutable | bool)
+             or not (baseline_security_audit_reloaded_probe.stdout | default('')
+                     | security_audit_lock_drift(_secopt_audit_immutable | bool)))
     fail_msg: >-
       감사 규칙을 적재했지만 커널의 규칙이 배포한 파일과 다르다(재부팅이 필요할 수 있다, 예: 규칙 잠금 -e 2):
-      {{ baseline_security_audit_reloaded_probe.stdout | default('') | ppzxc.baseline.audit_rules_drift_summary(baseline_security_audit_rules_declared) }}
+      {{ baseline_security_audit_reloaded_probe.stdout | default('') | security_audit_probe_rules
+      | ppzxc.baseline.audit_rules_drift_summary(baseline_security_audit_rules_declared) }}
     quiet: true
   listen: Load audit rules
   vars:
@@ -122,8 +138,16 @@
     name: auditd
     state: reloaded
   register: _baseline_security_reload_auditd
-  failed_when: _baseline_security_reload_auditd is failed and (baseline_security_auditd_required | bool)
-  when: baseline_security_live | bool
+  failed_when: _baseline_security_reload_auditd is failed and (_secopt_auditd_required | bool)
+  when: _secopt_live | bool
+
+# local_events는 auditd 시작 시에만 읽으므로 HUP(reload)로 적용되지 않는다.
+- name: Warn that auditd local_events requires restart or reboot
+  ansible.builtin.debug:
+    msg: >-
+      auditd local_events changed on {{ inventory_hostname }}. auditd reads local_events only at startup;
+      reload (HUP) does not apply it. Restart auditd or reboot before relying on the new value.
+  when: _secopt_live | bool
 
 # Raw Provisioning Path(CentOS 6/7). 모듈을 돌릴 수 없어 `service`(SysV와 CentOS 7 systemd 모두)로 다시 시작한다.
 # raw 태스크만 이 이름을 알린다. raw라 --check에서는 건너뛴다. 컨테이너(live false)에서는 데몬을 띄우지 않는다.
@@ -141,7 +165,7 @@
   failed_when: _baseline_security_raw_restart_fail2ban.rc | default(0) != 0
   when:
     - baseline_raw_path | default(false) | bool
-    - baseline_security_live | bool
+    - _secopt_live | bool
 
 - name: Reload firewalld (raw)
   ansible.builtin.raw: firewall-cmd --reload
@@ -150,7 +174,7 @@
   failed_when: _baseline_security_raw_reload_firewalld.rc | default(0) != 0
   when:
     - baseline_raw_path | default(false) | bool
-    - baseline_security_live | bool
+    - _secopt_live | bool
 
 # EL6에는 augenrules가 없고 EL7 auditd 유닛은 systemctl restart를 거부한다. `service auditd restart`는 둘 다에서 규칙을 다시 읽는다.
 - name: Load audit rules (raw)
@@ -160,4 +184,4 @@
   failed_when: _baseline_security_raw_load_audit.rc | default(0) != 0
   when:
     - baseline_raw_path | default(false) | bool
-    - baseline_security_live | bool
+    - _secopt_live | bool

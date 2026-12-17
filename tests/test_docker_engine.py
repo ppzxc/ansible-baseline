@@ -41,9 +41,15 @@ def test_repo_uses_the_major_version_and_the_architecture() -> None:
 
 def test_install_refreshes_the_package_index() -> None:
     task = _task("DOC-009")
-    assert task["ansible.builtin.package"]["update_cache"] is True
-    assert task["ansible.builtin.package"]["name"] == "{{ _baseline_docker_engine_packages }}"
-    assert task["ansible.builtin.package"]["state"] == "{{ _baseline_docker_engine_packages_state }}"
+    children = task["block"]
+    dnf = next(child for child in children if "ansible.builtin.dnf" in child)["ansible.builtin.dnf"]
+    package = next(child for child in children if "ansible.builtin.package" in child)["ansible.builtin.package"]
+    for args in (dnf, package):
+        assert args["update_cache"] is True
+        assert args["name"] == "{{ _baseline_docker_engine_packages }}"
+        assert args["state"] == "{{ _baseline_docker_engine_packages_state }}"
+    assert "baseline_docker_engine_package_version_trimmed" in str(dnf["allow_downgrade"])
+    assert "| bool" in str(dnf["allow_downgrade"])
 
 
 def test_rpm_key_is_imported_and_the_cache_refresh_is_skipped_under_check() -> None:
@@ -169,6 +175,18 @@ def test_daemon_json_omits_labels_when_empty() -> None:
     assert "labels" not in _daemon_json(baseline_docker_engine_log_labels="")["log-opts"]
 
 
+def test_daemon_json_stringifies_numeric_log_options() -> None:
+    opts = _daemon_json(baseline_docker_engine_log_max_file=3, baseline_docker_engine_log_max_size=10)["log-opts"]
+    assert opts["max-file"] == "3"
+    assert opts["max-size"] == "10"
+    assert all(isinstance(value, str) for value in opts.values())
+    resolved = _daemon_json(
+        baseline_docker_engine_log_max_file="3",
+        baseline_resolved_settings={"baseline_docker_engine_log_max_file": 7},
+    )["log-opts"]
+    assert resolved["max-file"] == "7"
+
+
 def test_daemon_json_defaults_are_the_hardened_ones() -> None:
     daemon = _daemon_json()
     assert daemon["live-restore"] is True
@@ -279,7 +297,7 @@ def test_debian_gpg_verification_uses_official_fingerprint_and_fails_on_mismatch
 def test_socket_group_and_systemd_dropins_enforce_root_docker_0660() -> None:
     """DOC-022, DOC-024, DOC-025, DOC-026: socket 그룹·drop-in이 root:docker 0660을 강제한다."""
     group_task = _task("DOC-022")
-    assert group_task["ansible.builtin.group"]["name"] == "{{ baseline_docker_engine_socket_group }}"
+    assert "baseline_docker_engine_socket_group" in group_task["ansible.builtin.group"]["name"]
     dirs = _task("DOC-024")
     assert dirs["ansible.builtin.file"]["state"] == "directory"
     assert dirs["loop"] == ["/etc/systemd/system/docker.socket.d", "/etc/systemd/system/docker.service.d"]
@@ -313,8 +331,8 @@ def test_live_socket_permissions_are_stat_gated_and_check_safe() -> None:
     enforce = _task("DOC-028")["ansible.builtin.file"]
     assert enforce["path"] == "/var/run/docker.sock"
     assert enforce["owner"] == "root"
-    assert enforce["group"] == "{{ baseline_docker_engine_socket_group }}"
-    assert enforce["mode"] == "{{ baseline_docker_engine_socket_mode }}"
+    assert "baseline_docker_engine_socket_group" in enforce["group"]
+    assert "baseline_docker_engine_socket_mode" in enforce["mode"]
     when = _task("DOC-028")["when"]
     assert any("_baseline_docker_engine_socket_stat.stat.exists" in str(c) for c in when)
 
@@ -336,11 +354,12 @@ def test_explicit_docker_access_and_mgmt_group_separation() -> None:
     docker_when = " ".join(str(c) for c in docker_task["when"])
     assert "docker_has_docker_access" in docker_when
     assert "baseline_docker_engine_require_explicit_docker_access" in docker_when
-    assert docker_task["ansible.builtin.user"]["groups"] == "{{ baseline_docker_engine_socket_group }}"
+    assert "baseline_docker_engine_svc_user" in docker_when
+    assert "baseline_docker_engine_socket_group" in docker_task["ansible.builtin.user"]["groups"]
     assert docker_task["ansible.builtin.user"]["append"] is True
 
     mgmt_task = _task("DOC-019")
-    assert mgmt_task["ansible.builtin.user"]["groups"] == "{{ baseline_docker_engine_mgmt_group }}"
+    assert "baseline_docker_engine_mgmt_group" in mgmt_task["ansible.builtin.user"]["groups"]
     assert "docker_has_mgmt_access" in " ".join(str(c) for c in mgmt_task["when"])
     assert "append" not in mgmt_task["ansible.builtin.user"] or mgmt_task["ansible.builtin.user"]["append"] is True
 
@@ -361,7 +380,8 @@ def test_dockersvc_membership_policy_and_explicit_removal_task() -> None:
     remove = _task("DOC-030")
     argv = remove["ansible.builtin.command"]["argv"]
     assert argv[:2] == ["gpasswd", "-d"]
-    assert argv[2:] == ["{{ baseline_docker_engine_svc_user }}", "{{ baseline_docker_engine_socket_group }}"]
+    assert "baseline_docker_engine_svc_user" in argv[2]
+    assert "baseline_docker_engine_socket_group" in argv[3]
     assert remove["changed_when"] is True
     when = " ".join(str(c) for c in remove["when"])
     assert "baseline_docker_engine_dockersvc_in_docker_group" in when

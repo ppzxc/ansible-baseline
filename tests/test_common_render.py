@@ -68,6 +68,23 @@ def test_explicit_node_role_wins() -> None:
     assert 'NODE_ROLE="db"' in out
 
 
+def test_templates_prefer_resolved_gate_settings_over_direct_variables() -> None:
+    out = _render(
+        "chrony.conf.j2",
+        baseline_common_ntp_pools=["direct-pool.example.com"],
+        baseline_common_ntp_servers=["direct-server.example.com"],
+        baseline_common_ntp_nts_enabled=False,
+        baseline_resolved_settings={
+            "baseline_common_ntp_pools": ["resolved-pool.example.com"],
+            "baseline_common_ntp_servers": ["resolved-server.example.com"],
+            "baseline_common_ntp_nts_enabled": True,
+        },
+    )
+    assert "pool resolved-pool.example.com iburst nts" in out
+    assert "server resolved-server.example.com iburst nts" in out
+    assert "direct-" not in out
+
+
 def test_node_environment_has_no_otlp_endpoint() -> None:
     assert "OTEL_EXPORTER_OTLP_ENDPOINT" not in _render("node-env.j2", baseline_common_export="export ")
 

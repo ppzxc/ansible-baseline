@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -43,6 +44,61 @@ SELECTORS = {
 SECRET_OPTIONS = {key for key, flag in OPTIONS.items() if flag == "S"}
 HOST_BOUND_OPTIONS = {key for key, flag in OPTIONS.items() if flag == "H"}
 INVENTORY_ONLY_OPTIONS = {key for key, flag in OPTIONS.items() if flag in ("I", "T")}
+
+# ENV로 받는 구조 값은 JSON 문자열이어야 한다. 일반 문자열 옵션은 그대로 둔다.
+STRUCTURED_OPTION_TYPES: dict[str, type] = {}
+for _key in (
+    "baseline_common_os_support_matrix",
+    "baseline_common_mount_options",
+    "baseline_common_sysctl_settings",
+    "baseline_common_sysctl_hardening_settings",
+    "baseline_common_sysctl_ipv6_settings",
+    "baseline_common_sysctl_extra_settings",
+    "baseline_common_node",
+    "baseline_common_custom_environment",
+    "baseline_docker_engine_daemon_json_extra",
+    "baseline_security_audit_watch_key_paths",
+):
+    STRUCTURED_OPTION_TYPES[_key] = dict
+for _key in (
+    "baseline_common_required_partitions",
+    "baseline_common_packages",
+    "baseline_common_removed_packages",
+    "baseline_common_disabled_services",
+    "baseline_common_ntp_pools",
+    "baseline_common_ntp_servers",
+    "baseline_common_accounts",
+    "baseline_common_removed_users",
+    "baseline_common_kernel_modules_blacklist",
+    "baseline_common_aliases",
+    "baseline_docker_engine_default_ulimits",
+    "baseline_docker_engine_fhs_directories",
+    "baseline_security_ssh_allow_groups",
+    "baseline_security_ssh_allowed_source_ips",
+    "baseline_security_ssh_source_allowed",
+    "baseline_security_firewall_drop_unbind_interfaces",
+    "baseline_security_firewall_allowed_tcp_ports",
+    "baseline_security_firewall_allowed_services",
+    "baseline_security_firewall_internal_subnets",
+    "baseline_security_firewall_internal_ports",
+    "baseline_security_firewall_dmz_ports",
+    "baseline_security_firewall_monitoring_subnets",
+    "baseline_security_firewall_ingress_rules",
+    "baseline_security_firewall_allowed_outgoing_tcp_ports",
+    "baseline_security_admin_subnets",
+    "baseline_security_sudo_nopasswd_accounts",
+    "baseline_security_audit_watch_paths",
+    "baseline_security_audit_container_config_paths",
+    "baseline_security_audit_config_watch_paths",
+    "baseline_security_audit_syslog_watch_paths",
+    "baseline_security_audit_firewall_watch_paths",
+    "baseline_security_audit_ssh_key_accounts",
+    "baseline_security_audit_evidence_watch_paths",
+    "baseline_security_exceptions",
+    "baseline_access_security_allowed_principals",
+    "baseline_access_security_boundary_worker_tags",
+):
+    STRUCTURED_OPTION_TYPES[_key] = list
 
 
 def _present(value: Any) -> bool:
@@ -91,9 +147,32 @@ def resolve_setting(
     return default
 
 
+def _parse_structured_env(key: str, value: Any) -> Any:
+    expected = STRUCTURED_OPTION_TYPES.get(key)
+    if expected is None:
+        return value
+    kind = "dict" if expected is dict else "list"
+    parsed = value
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except json.JSONDecodeError:
+            raise SelectError(f"ENV {key.upper()}는 JSON {kind} 문자열이어야 합니다") from None
+    elif not isinstance(value, expected):
+        raise SelectError(f"ENV {key.upper()}는 JSON {kind} 문자열이어야 합니다")
+    if not isinstance(parsed, expected):
+        raise SelectError(f"ENV {key.upper()}는 JSON {kind} 문자열이어야 합니다")
+    return parsed
+
+
 def _env_layer(env: Mapping[str, Any], keys: set[str]) -> dict[str, Any]:
     """옵션 키의 대문자 ENV 이름을 읽는다. `VAULT_*`와 기존 실행 변수는 이 함수 밖이다."""
-    return {key: env[key.upper()] for key in keys if key.upper() in env and _present(env[key.upper()])}
+    out: dict[str, Any] = {}
+    for key in keys:
+        env_name = key.upper()
+        if env_name in env and _present(env[env_name]):
+            out[key] = _parse_structured_env(key, env[env_name])
+    return out
 
 
 def resolve_options(
@@ -121,7 +200,8 @@ def resolve_options(
     classifications = dict(specs or OPTIONS)
     keys = set(classifications)
 
-    env_for_options = _env_layer(env, keys)
+    env_keys = {key for key, flag in classifications.items() if flag in ("E", "D", "S")}
+    env_for_options = _env_layer(env, env_keys)
     result: dict[str, Any] = {}
     for key, flag in classifications.items():
         if flag not in FLAGS:

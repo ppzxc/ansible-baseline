@@ -1,39 +1,39 @@
 {% set _log_opts = {
-  "max-size": baseline_docker_engine_log_max_size,
-  "max-file": baseline_docker_engine_log_max_file,
+  "max-size": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_log_max_size', baseline_docker_engine_log_max_size)) | string,
+  "max-file": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_log_max_file', baseline_docker_engine_log_max_file)) | string,
 } %}
-{% if baseline_docker_engine_log_labels | default('') | length > 0 %}
-{% set _log_opts = _log_opts | combine({"labels": baseline_docker_engine_log_labels}) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_log_labels', baseline_docker_engine_log_labels)) | default('') | length > 0 %}
+{% set _log_opts = _log_opts | combine({"labels": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_log_labels', baseline_docker_engine_log_labels)) | string}) %}
 {% endif %}
 {% set _daemon = {
-  "log-driver": baseline_docker_engine_log_driver,
+  "log-driver": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_log_driver', baseline_docker_engine_log_driver)),
   "log-opts": _log_opts,
-  "live-restore": baseline_docker_engine_live_restore | bool,
-  "userland-proxy": baseline_docker_engine_userland_proxy | bool,
-  "iptables": baseline_docker_engine_iptables | bool,
-  "icc": baseline_docker_engine_icc | bool,
-  "no-new-privileges": baseline_docker_engine_no_new_privileges | bool,
-  "experimental": baseline_docker_engine_experimental | bool,
-  "storage-driver": baseline_docker_engine_storage_driver,
-  "selinux-enabled": baseline_docker_engine_selinux_enabled | bool,
+  "live-restore": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_live_restore', baseline_docker_engine_live_restore)) | bool,
+  "userland-proxy": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_userland_proxy', baseline_docker_engine_userland_proxy)) | bool,
+  "iptables": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_iptables', baseline_docker_engine_iptables)) | bool,
+  "icc": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_icc', baseline_docker_engine_icc)) | bool,
+  "no-new-privileges": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_no_new_privileges', baseline_docker_engine_no_new_privileges)) | bool,
+  "experimental": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_experimental', baseline_docker_engine_experimental)) | bool,
+  "storage-driver": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_storage_driver', baseline_docker_engine_storage_driver)),
+  "selinux-enabled": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_selinux_enabled', baseline_docker_engine_selinux_enabled)) | bool,
 } %}
-{% if baseline_docker_engine_metrics_enabled | bool %}
-{% set _daemon = _daemon | combine({"metrics-addr": baseline_docker_engine_metrics_address}) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_metrics_enabled', baseline_docker_engine_metrics_enabled)) | bool %}
+{% set _daemon = _daemon | combine({"metrics-addr": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_metrics_address', baseline_docker_engine_metrics_address))}) %}
 {% endif %}
-{% if baseline_docker_engine_userns_remap | default('') | string | trim | length > 0 %}
-{% set _daemon = _daemon | combine({"userns-remap": baseline_docker_engine_userns_remap | string | trim}) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_userns_remap', baseline_docker_engine_userns_remap)) | default('') | string | trim | length > 0 %}
+{% set _daemon = _daemon | combine({"userns-remap": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_userns_remap', baseline_docker_engine_userns_remap)) | string | trim}) %}
 {% endif %}
-{% if baseline_docker_engine_seccomp_profile | default('') | string | trim | length > 0 %}
-{% set _daemon = _daemon | combine({"seccomp-profile": baseline_docker_engine_seccomp_profile | string | trim}) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_seccomp_profile', baseline_docker_engine_seccomp_profile)) | default('') | string | trim | length > 0 %}
+{% set _daemon = _daemon | combine({"seccomp-profile": ((baseline_resolved_settings | default({})).get('baseline_docker_engine_seccomp_profile', baseline_docker_engine_seccomp_profile)) | string | trim}) %}
 {% endif %}
-{% if baseline_docker_engine_default_ulimits | default([]) | length > 0 %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_default_ulimits', baseline_docker_engine_default_ulimits)) | default([]) | length > 0 %}
 {% set _ulimits = namespace(values={}) %}
-{% for item in baseline_docker_engine_default_ulimits %}
+{% for item in ((baseline_resolved_settings | default({})).get('baseline_docker_engine_default_ulimits', baseline_docker_engine_default_ulimits)) %}
 {% set _ulimits.values = _ulimits.values | combine({item.name | string: {"Name": item.name | string, "Soft": item.soft | int, "Hard": item.hard | int}}) %}
 {% endfor %}
 {% set _daemon = _daemon | combine({"default-ulimits": _ulimits.values}) %}
 {% endif %}
-{% if baseline_docker_engine_daemon_json_extra | default({}) | length > 0 %}
-{% set _daemon = _daemon | combine(baseline_docker_engine_daemon_json_extra, recursive=True) %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_docker_engine_daemon_json_extra', baseline_docker_engine_daemon_json_extra)) | default({}) | length > 0 %}
+{% set _daemon = _daemon | combine(((baseline_resolved_settings | default({})).get('baseline_docker_engine_daemon_json_extra', baseline_docker_engine_daemon_json_extra)), recursive=True) %}
 {% endif %}
 {{ _daemon | to_nice_json }}

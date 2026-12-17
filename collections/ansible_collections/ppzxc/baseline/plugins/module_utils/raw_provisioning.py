@@ -127,6 +127,13 @@ def raw_set_directives(current, directives):
     return "\n".join(lines) + "\n"
 
 
+def raw_remove_lines(current, patterns):
+    """Remove every line matching any regexp; keep the rest and a trailing newline."""
+    regexps = [re.compile(pattern) for pattern in (patterns or [])]
+    lines = [line for line in (current or "").splitlines() if not any(rx.search(line) for rx in regexps)]
+    return ("\n".join(lines) + "\n") if lines else ""
+
+
 def raw_changed(stdout):
     """Sentinel for state-check raw tasks: True when the command echoed the marker."""
     return any(ln.strip() == CHANGED_MARKER for ln in (stdout or "").splitlines())
@@ -347,7 +354,7 @@ def raw_service_disabled_cmd(name):
     )
     sysv = (
         "service @N@ status >/dev/null 2>&1 && { service @N@ stop >/dev/null && c=1 || rc=1; }; "
-        'chkconfig --list @N@ 2>/dev/null | grep -q "3:on" && { chkconfig @N@ off && c=1 || rc=1; }; '
+        'chkconfig --list @N@ 2>/dev/null | grep -Eq "[0-6]:on" && { chkconfig @N@ off && c=1 || rc=1; }; '
     )
     return _render(
         "c=0; rc=0; if command -v systemctl >/dev/null 2>&1; then "
@@ -357,6 +364,19 @@ def raw_service_disabled_cmd(name):
         + 'fi; [ "$c" = 0 ] || echo @MARK@; [ "$rc" = 0 ]',
         N=shlex.quote(name),
         MARK=CHANGED_MARKER,
+    )
+
+
+def raw_chrony_nts_guard_cmd(_unused=None):
+    """Fail unless the installed chrony is 4.0+ and can parse NTS directives (CentOS 7 ships 3.4)."""
+    return (
+        "v=\"$(chronyd --version 2>/dev/null | grep -oE '[0-9]+(\\.[0-9]+)+' | head -1)\"; "
+        "if [ -z \"$v\" ]; then v=\"$(rpm -q --qf '%{VERSION}\\n' chrony 2>/dev/null | head -1)\"; fi; "
+        "case \"${v%%.*}\" in ''|*[!0-9]*) "
+        "echo 'cannot determine chrony version; NTS requires chrony 4.0+' >&2; exit 1;; esac; "
+        "if [ \"${v%%.*}\" -lt 4 ]; then "
+        "echo \"chrony $v does not support NTS (requires 4.0+); disable baseline_common_ntp_nts_enabled\" >&2; exit 1; fi; "
+        "true"
     )
 
 
@@ -770,6 +790,7 @@ FILTERS = {
         raw_push_changed,
         raw_push_cmd,
         raw_set_directives,
+        raw_remove_lines,
         raw_changed,
         raw_rm_cmd,
         raw_exists_cmd,
@@ -782,6 +803,7 @@ FILTERS = {
         raw_yum_remove_cmd,
         raw_service_cmd,
         raw_service_disabled_cmd,
+        raw_chrony_nts_guard_cmd,
         raw_timezone_cmd,
         raw_selinux_cmd,
         raw_iptables_cmd,

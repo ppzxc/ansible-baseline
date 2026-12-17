@@ -1,12 +1,12 @@
 # 검증 기록 (Spec #33 구현)
 
-기준일: 2026-12-16
+기준일: 2026-12-17
 
 ## 자동 검증
 
 | 검사 | 결과 |
 | --- | --- |
-| `uv run pytest -q` | 446 passed |
+| `uv run pytest -q` | 468 passed |
 | `uv run python scripts/validate_specs.py` | 명세 279개(unit 155, molecule 124), 1:1 검증 통과 |
 | `uv run python scripts/check_public_repo.py` | 통과 |
 | `uv run ansible-lint` | 0 failure, 0 warning (production profile) |

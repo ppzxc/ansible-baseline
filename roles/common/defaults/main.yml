@@ -149,23 +149,54 @@ baseline_common_limit_nproc: 65535
 
 # S05a 계정 잠금·비밀번호/PAM·umask·홈 권한·로그인 배너.
 # 운영 OpenBao/기존 보안 옵션(baseline_security_*)이 있으면 그 값을 따르고 없으면 표준 기본값을 쓴다.
-baseline_common_lock_root_account: "{{ baseline_security_lock_root_account | default(true) }}"
-baseline_common_lock_system_accounts: "{{ baseline_security_lock_system_accounts | default(true) }}"
-baseline_common_umask: "{{ baseline_security_umask | default('027') }}"
-baseline_common_home_mode: "{{ baseline_security_home_mode | default('0700') }}"
-baseline_common_banner_enabled: "{{ baseline_security_banner_enabled | default(true) }}"
+baseline_common_lock_root_account: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_lock_root_account',
+  baseline_security_lock_root_account | default(true)) }}
+baseline_common_lock_system_accounts: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_lock_system_accounts',
+  baseline_security_lock_system_accounts | default(true)) }}
+baseline_common_umask: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_umask',
+  baseline_security_umask | default('027')) }}
+baseline_common_home_mode: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_home_mode',
+  baseline_security_home_mode | default('0700')) }}
+baseline_common_banner_enabled: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_banner_enabled',
+  baseline_security_banner_enabled | default(true)) }}
 baseline_common_banner_text: >-
-  {{ baseline_security_banner_text | default('Authorized use only. Activity may be monitored and recorded.') }}
-baseline_common_pam_password_min_length: "{{ baseline_security_pam_password_min_length | default(14) }}"
-baseline_common_pam_password_min_class: "{{ baseline_security_pam_password_min_class | default(3) }}"
-baseline_common_pam_password_remember: "{{ baseline_security_pam_password_remember | default(5) }}"
-baseline_common_pam_password_max_days: "{{ baseline_security_pam_password_max_days | default(365) }}"
-baseline_common_pam_password_min_days: "{{ baseline_security_pam_password_min_days | default(1) }}"
-baseline_common_pam_password_warn_days: "{{ baseline_security_pam_password_warn_days | default(7) }}"
-baseline_common_pam_password_hash: "{{ baseline_security_pam_password_hash | default('sha512') }}"
-baseline_common_pam_faillock_deny: "{{ baseline_security_pam_faillock_deny | default(5) }}"
-baseline_common_pam_faillock_unlock_time: "{{ baseline_security_pam_faillock_unlock_time | default(900) }}"
-baseline_common_pam_faillock_fail_interval: "{{ baseline_security_pam_faillock_fail_interval | default(900) }}"
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_banner_text',
+  baseline_security_banner_text | default('Authorized use only. Activity may be monitored and recorded.')) }}
+baseline_common_pam_password_min_length: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_min_length',
+  baseline_security_pam_password_min_length | default(14)) }}
+baseline_common_pam_password_min_class: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_min_class',
+  baseline_security_pam_password_min_class | default(3)) }}
+baseline_common_pam_password_remember: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_remember',
+  baseline_security_pam_password_remember | default(5)) }}
+baseline_common_pam_password_max_days: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_max_days',
+  baseline_security_pam_password_max_days | default(365)) }}
+baseline_common_pam_password_min_days: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_min_days',
+  baseline_security_pam_password_min_days | default(1)) }}
+baseline_common_pam_password_warn_days: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_warn_days',
+  baseline_security_pam_password_warn_days | default(7)) }}
+baseline_common_pam_password_hash: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_password_hash',
+  baseline_security_pam_password_hash | default('sha512')) }}
+baseline_common_pam_faillock_deny: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_faillock_deny',
+  baseline_security_pam_faillock_deny | default(5)) }}
+baseline_common_pam_faillock_unlock_time: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_faillock_unlock_time',
+  baseline_security_pam_faillock_unlock_time | default(900)) }}
+baseline_common_pam_faillock_fail_interval: >-
+  {{ (baseline_resolved_settings | default({})).get('baseline_security_pam_faillock_fail_interval',
+  baseline_security_pam_faillock_fail_interval | default(900)) }}
 
 baseline_common_aliases:
   - { name: dcd, cmd: "docker compose down -v" }

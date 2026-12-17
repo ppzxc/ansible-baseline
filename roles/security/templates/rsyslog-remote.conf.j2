@@ -1,16 +1,16 @@
 # Managed by Ansible - baseline remote rsyslog forwarding.
-{% if baseline_security_rsyslog_remote_tls %}
+{% if ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_tls', baseline_security_rsyslog_remote_tls)) %}
 $DefaultNetstreamDriver gtls
-$DefaultNetstreamDriverCAFile {{ baseline_security_rsyslog_remote_ca_cert }}
-{% if baseline_security_rsyslog_remote_client_cert | length > 0 %}
-$DefaultNetstreamDriverCertFile {{ baseline_security_rsyslog_remote_client_cert }}
-$DefaultNetstreamDriverKeyFile {{ baseline_security_rsyslog_remote_client_key }}
+$DefaultNetstreamDriverCAFile {{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_ca_cert', baseline_security_rsyslog_remote_ca_cert)) }}
+{% if ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_client_cert', baseline_security_rsyslog_remote_client_cert)) | length > 0 %}
+$DefaultNetstreamDriverCertFile {{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_client_cert', baseline_security_rsyslog_remote_client_cert)) }}
+$DefaultNetstreamDriverKeyFile {{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_client_key', baseline_security_rsyslog_remote_client_key)) }}
 {% endif %}
 $ActionSendStreamDriverMode 1
 $ActionSendStreamDriverAuthMode x509/name
-$ActionSendStreamDriverPermittedPeer {{ baseline_security_rsyslog_remote_address }}
-*.* @@(o){{ baseline_security_rsyslog_remote_address }}:{{ baseline_security_rsyslog_remote_port }}
+$ActionSendStreamDriverPermittedPeer {{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_address', baseline_security_rsyslog_remote_address)) }}
+*.* @@(o){{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_address', baseline_security_rsyslog_remote_address)) }}:{{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_port', baseline_security_rsyslog_remote_port)) }}
 {% else %}
 # TLS disabled by policy; plain TCP forwarding.
-*.* @@{{ baseline_security_rsyslog_remote_address }}:{{ baseline_security_rsyslog_remote_port }}
+*.* @@{{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_address', baseline_security_rsyslog_remote_address)) }}:{{ ((baseline_resolved_settings | default({})).get('baseline_security_rsyslog_remote_port', baseline_security_rsyslog_remote_port)) }}
 {% endif %}

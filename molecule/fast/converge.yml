@@ -17,6 +17,7 @@
         fake_host:
           baseline_common_timezone: Asia/Seoul
       register: baseline_fast_gate
+      no_log: true
 
     - name: Host option overrides common document and inventory
       ansible.builtin.assert:
@@ -30,6 +31,7 @@
       loop: "{{ baseline_fast_gate.settings | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
+      no_log: true
 
 - name: Converge the base OS, the security hardening and the access control
   hosts: all

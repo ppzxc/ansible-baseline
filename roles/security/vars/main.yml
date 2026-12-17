@@ -1,98 +1,391 @@
 ---
+_baseline_security_options: "{{ baseline_resolved_settings | default({}) }}"
+
+# 옵션의 유효 값 별칭. 설정 관문 결과 baseline_resolved_settings가 직접 변수보다 우선한다.
+_secopt_admin_subnets: >-
+  {{ _baseline_security_options.get('baseline_security_admin_subnets', baseline_security_admin_subnets) }}
+_secopt_aide_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_aide_enabled', baseline_security_aide_enabled) }}
+_secopt_aide_schedule: >-
+  {{ _baseline_security_options.get('baseline_security_aide_schedule', baseline_security_aide_schedule) }}
+_secopt_apparmor_mode: >-
+  {{ _baseline_security_options.get('baseline_security_apparmor_mode', baseline_security_apparmor_mode) }}
+_secopt_audit_admin_space_left_action: >-
+  {{ _baseline_security_options.get('baseline_security_audit_admin_space_left_action', baseline_security_audit_admin_space_left_action) }}
+_secopt_audit_auid_unset: >-
+  {{ _baseline_security_options.get('baseline_security_audit_auid_unset', baseline_security_audit_auid_unset) }}
+_secopt_audit_config_watch_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_config_watch_paths', baseline_security_audit_config_watch_paths) }}
+_secopt_audit_container_config_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_container_config_paths', baseline_security_audit_container_config_paths) }}
+_secopt_audit_disk_error_action: >-
+  {{ _baseline_security_options.get('baseline_security_audit_disk_error_action', baseline_security_audit_disk_error_action) }}
+_secopt_audit_disk_full_action: >-
+  {{ _baseline_security_options.get('baseline_security_audit_disk_full_action', baseline_security_audit_disk_full_action) }}
+_secopt_audit_evidence_watch_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_evidence_watch_paths', baseline_security_audit_evidence_watch_paths) }}
+_secopt_audit_firewall_watch_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_firewall_watch_paths', baseline_security_audit_firewall_watch_paths) }}
+_secopt_audit_flush: >-
+  {{ _baseline_security_options.get('baseline_security_audit_flush', baseline_security_audit_flush) }}
+_secopt_audit_freq: >-
+  {{ _baseline_security_options.get('baseline_security_audit_freq', baseline_security_audit_freq) }}
+_secopt_audit_immutable: >-
+  {{ _baseline_security_options.get('baseline_security_audit_immutable', baseline_security_audit_immutable) }}
+_secopt_audit_local_events: >-
+  {{ _baseline_security_options.get('baseline_security_audit_local_events', baseline_security_audit_local_events) }}
+_secopt_audit_log_format: >-
+  {{ _baseline_security_options.get('baseline_security_audit_log_format', baseline_security_audit_log_format) }}
+_secopt_audit_login_uid_min: >-
+  {{ _baseline_security_options.get('baseline_security_audit_login_uid_min', baseline_security_audit_login_uid_min) }}
+_secopt_audit_max_log_file: >-
+  {{ _baseline_security_options.get('baseline_security_audit_max_log_file', baseline_security_audit_max_log_file) }}
+_secopt_audit_max_log_file_action: >-
+  {{ _baseline_security_options.get('baseline_security_audit_max_log_file_action', baseline_security_audit_max_log_file_action) }}
+_secopt_audit_num_logs: >-
+  {{ _baseline_security_options.get('baseline_security_audit_num_logs', baseline_security_audit_num_logs) }}
+_secopt_audit_rules_dir: >-
+  {{ _baseline_security_options.get('baseline_security_audit_rules_dir', baseline_security_audit_rules_dir) }}
+_secopt_audit_rules_file: >-
+  {{ _baseline_security_options.get('baseline_security_audit_rules_file', baseline_security_audit_rules_file) }}
+_secopt_audit_space_left_action: >-
+  {{ _baseline_security_options.get('baseline_security_audit_space_left_action', baseline_security_audit_space_left_action) }}
+_secopt_audit_ssh_key_accounts: >-
+  {{ _baseline_security_options.get('baseline_security_audit_ssh_key_accounts', baseline_security_audit_ssh_key_accounts) }}
+_secopt_audit_syslog_watch_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_syslog_watch_paths', baseline_security_audit_syslog_watch_paths) }}
+_secopt_audit_watch_key_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_watch_key_paths', baseline_security_audit_watch_key_paths) }}
+_secopt_audit_watch_paths: >-
+  {{ _baseline_security_options.get('baseline_security_audit_watch_paths', baseline_security_audit_watch_paths) }}
+_secopt_auditd_required: >-
+  {{ _baseline_security_options.get('baseline_security_auditd_required', baseline_security_auditd_required) }}
+_secopt_banner_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_banner_enabled', baseline_security_banner_enabled) }}
+_secopt_banner_text: >-
+  {{ _baseline_security_options.get('baseline_security_banner_text', baseline_security_banner_text) }}
+_secopt_compliance_evidence_dir: >-
+  {{ _baseline_security_options.get('baseline_security_compliance_evidence_dir', baseline_security_compliance_evidence_dir) }}
+_secopt_compliance_profile: >-
+  {{ _baseline_security_options.get('baseline_security_compliance_profile', baseline_security_compliance_profile) }}
+_secopt_compliance_scan_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_compliance_scan_enabled', baseline_security_compliance_scan_enabled) }}
+_secopt_exceptions: >-
+  {{ _baseline_security_options.get('baseline_security_exceptions', baseline_security_exceptions) }}
+_secopt_fail2ban_backend: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_backend', baseline_security_fail2ban_backend) }}
+_secopt_fail2ban_banaction: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_banaction', baseline_security_fail2ban_banaction) }}
+_secopt_fail2ban_bantime: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_bantime', baseline_security_fail2ban_bantime) }}
+_secopt_fail2ban_findtime: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_findtime', baseline_security_fail2ban_findtime) }}
+_secopt_fail2ban_logpath: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_logpath', baseline_security_fail2ban_logpath) }}
+_secopt_fail2ban_maxretry: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_maxretry', baseline_security_fail2ban_maxretry) }}
+_secopt_fail2ban_required: >-
+  {{ _baseline_security_options.get('baseline_security_fail2ban_required', baseline_security_fail2ban_required) }}
+_secopt_firewall_allowed_outgoing_tcp_ports: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_allowed_outgoing_tcp_ports', baseline_security_firewall_allowed_outgoing_tcp_ports) }}
+_secopt_firewall_allowed_services: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_allowed_services', baseline_security_firewall_allowed_services) }}
+_secopt_firewall_allowed_tcp_ports: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_allowed_tcp_ports', baseline_security_firewall_allowed_tcp_ports) }}
+_secopt_firewall_default_outgoing: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_default_outgoing', baseline_security_firewall_default_outgoing) }}
+_secopt_firewall_dmz_ports: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_dmz_ports', baseline_security_firewall_dmz_ports) }}
+_secopt_firewall_drop_unbind_interfaces: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_drop_unbind_interfaces', baseline_security_firewall_drop_unbind_interfaces) }}
+_secopt_firewall_ingress_rules: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_ingress_rules', baseline_security_firewall_ingress_rules) }}
+_secopt_firewall_interface: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_interface', baseline_security_firewall_interface) }}
+_secopt_firewall_interface_zone: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_interface_zone', baseline_security_firewall_interface_zone) }}
+_secopt_firewall_internal_ports: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_internal_ports', baseline_security_firewall_internal_ports) }}
+_secopt_firewall_internal_subnets: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_internal_subnets', baseline_security_firewall_internal_subnets) }}
+_secopt_firewall_ipv6_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_ipv6_enabled', baseline_security_firewall_ipv6_enabled) }}
+_secopt_firewall_log_denied: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_log_denied', baseline_security_firewall_log_denied) }}
+_secopt_firewall_logging: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_logging', baseline_security_firewall_logging) }}
+_secopt_firewall_managed: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_managed', baseline_security_firewall_managed) }}
+_secopt_firewall_monitoring_subnets: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_monitoring_subnets', baseline_security_firewall_monitoring_subnets) }}
+_secopt_firewall_prune_stale: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_prune_stale', baseline_security_firewall_prune_stale) }}
+_secopt_firewall_source_zone: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_source_zone', baseline_security_firewall_source_zone) }}
+_secopt_firewall_stale_source_ips: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_stale_source_ips', baseline_security_firewall_stale_source_ips) }}
+_secopt_firewall_zone_target: >-
+  {{ _baseline_security_options.get('baseline_security_firewall_zone_target', baseline_security_firewall_zone_target) }}
+_secopt_home_mode: >-
+  {{ _baseline_security_options.get('baseline_security_home_mode', baseline_security_home_mode) }}
+_secopt_integrity_check_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_integrity_check_enabled', baseline_security_integrity_check_enabled) }}
+_secopt_journald_forward_to_syslog: >-
+  {{ _baseline_security_options.get('baseline_security_journald_forward_to_syslog', baseline_security_journald_forward_to_syslog) }}
+_secopt_journald_max_retention_sec: >-
+  {{ _baseline_security_options.get('baseline_security_journald_max_retention_sec', baseline_security_journald_max_retention_sec) }}
+_secopt_journald_storage: >-
+  {{ _baseline_security_options.get('baseline_security_journald_storage', baseline_security_journald_storage) }}
+_secopt_journald_system_max_use: >-
+  {{ _baseline_security_options.get('baseline_security_journald_system_max_use', baseline_security_journald_system_max_use) }}
+_secopt_live: >-
+  {{ _baseline_security_options.get('baseline_security_live', baseline_security_live) }}
+_secopt_lock_root_account: >-
+  {{ _baseline_security_options.get('baseline_security_lock_root_account', baseline_security_lock_root_account) }}
+_secopt_lock_system_accounts: >-
+  {{ _baseline_security_options.get('baseline_security_lock_system_accounts', baseline_security_lock_system_accounts) }}
+_secopt_log_file_permissions_enforce: >-
+  {{ _baseline_security_options.get('baseline_security_log_file_permissions_enforce', baseline_security_log_file_permissions_enforce) }}
+_secopt_logrotate_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_logrotate_enabled', baseline_security_logrotate_enabled) }}
+_secopt_pam_faillock_deny: >-
+  {{ _baseline_security_options.get('baseline_security_pam_faillock_deny', baseline_security_pam_faillock_deny) }}
+_secopt_pam_faillock_fail_interval: >-
+  {{ _baseline_security_options.get('baseline_security_pam_faillock_fail_interval', baseline_security_pam_faillock_fail_interval) }}
+_secopt_pam_faillock_unlock_time: >-
+  {{ _baseline_security_options.get('baseline_security_pam_faillock_unlock_time', baseline_security_pam_faillock_unlock_time) }}
+_secopt_pam_password_hash: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_hash', baseline_security_pam_password_hash) }}
+_secopt_pam_password_max_days: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_max_days', baseline_security_pam_password_max_days) }}
+_secopt_pam_password_min_class: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_min_class', baseline_security_pam_password_min_class) }}
+_secopt_pam_password_min_days: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_min_days', baseline_security_pam_password_min_days) }}
+_secopt_pam_password_min_length: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_min_length', baseline_security_pam_password_min_length) }}
+_secopt_pam_password_remember: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_remember', baseline_security_pam_password_remember) }}
+_secopt_pam_password_warn_days: >-
+  {{ _baseline_security_options.get('baseline_security_pam_password_warn_days', baseline_security_pam_password_warn_days) }}
+_secopt_rsyslog_remote_address: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_address', baseline_security_rsyslog_remote_address) }}
+_secopt_rsyslog_remote_ca_cert: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_ca_cert', baseline_security_rsyslog_remote_ca_cert) }}
+_secopt_rsyslog_remote_client_cert: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_client_cert', baseline_security_rsyslog_remote_client_cert) }}
+_secopt_rsyslog_remote_client_key: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_client_key', baseline_security_rsyslog_remote_client_key) }}
+_secopt_rsyslog_remote_enabled: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_enabled', baseline_security_rsyslog_remote_enabled) }}
+_secopt_rsyslog_remote_port: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_port', baseline_security_rsyslog_remote_port) }}
+_secopt_rsyslog_remote_tls: >-
+  {{ _baseline_security_options.get('baseline_security_rsyslog_remote_tls', baseline_security_rsyslog_remote_tls) }}
+_secopt_selinux_mode: >-
+  {{ _baseline_security_options.get('baseline_security_selinux_mode', baseline_security_selinux_mode) }}
+_secopt_selinux_policy: >-
+  {{ _baseline_security_options.get('baseline_security_selinux_policy', baseline_security_selinux_policy) }}
+_secopt_ssh_allow_agent_forwarding: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_allow_agent_forwarding', baseline_security_ssh_allow_agent_forwarding) }}
+_secopt_ssh_allow_groups: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_allow_groups', baseline_security_ssh_allow_groups) }}
+_secopt_ssh_allow_tcp_forwarding: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_allow_tcp_forwarding', baseline_security_ssh_allow_tcp_forwarding) }}
+_secopt_ssh_allowed_source_ips: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_allowed_source_ips', baseline_security_ssh_allowed_source_ips) }}
+_secopt_ssh_banner: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_banner', baseline_security_ssh_banner) }}
+_secopt_ssh_ciphers: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_ciphers', baseline_security_ssh_ciphers) }}
+_secopt_ssh_client_alive_count_max: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_client_alive_count_max', baseline_security_ssh_client_alive_count_max) }}
+_secopt_ssh_client_alive_interval: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_client_alive_interval', baseline_security_ssh_client_alive_interval) }}
+_secopt_ssh_config_mode: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_config_mode', baseline_security_ssh_config_mode) }}
+_secopt_ssh_crypto_policy: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_crypto_policy', baseline_security_ssh_crypto_policy) }}
+_secopt_ssh_gateway_ports: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_gateway_ports', baseline_security_ssh_gateway_ports) }}
+_secopt_ssh_host_key_algorithms: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_host_key_algorithms', baseline_security_ssh_host_key_algorithms) }}
+_secopt_ssh_kbd_interactive_authentication: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_kbd_interactive_authentication', baseline_security_ssh_kbd_interactive_authentication) }}
+_secopt_ssh_kex_algorithms: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_kex_algorithms', baseline_security_ssh_kex_algorithms) }}
+_secopt_ssh_log_level: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_log_level', baseline_security_ssh_log_level) }}
+_secopt_ssh_login_grace_time: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_login_grace_time', baseline_security_ssh_login_grace_time) }}
+_secopt_ssh_macs: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_macs', baseline_security_ssh_macs) }}
+_secopt_ssh_max_auth_tries: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_max_auth_tries', baseline_security_ssh_max_auth_tries) }}
+_secopt_ssh_max_sessions: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_max_sessions', baseline_security_ssh_max_sessions) }}
+_secopt_ssh_max_startups: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_max_startups', baseline_security_ssh_max_startups) }}
+_secopt_ssh_password_authentication: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_password_authentication', baseline_security_ssh_password_authentication) }}
+_secopt_ssh_permit_empty_passwords: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_permit_empty_passwords', baseline_security_ssh_permit_empty_passwords) }}
+_secopt_ssh_permit_root_login: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_permit_root_login', baseline_security_ssh_permit_root_login) }}
+_secopt_ssh_permit_tunnel: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_permit_tunnel', baseline_security_ssh_permit_tunnel) }}
+_secopt_ssh_permit_user_environment: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_permit_user_environment', baseline_security_ssh_permit_user_environment) }}
+_secopt_ssh_port: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_port', baseline_security_ssh_port) }}
+_secopt_ssh_pubkey_accepted_algorithms: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_pubkey_accepted_algorithms', baseline_security_ssh_pubkey_accepted_algorithms) }}
+_secopt_ssh_pubkey_authentication: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_pubkey_authentication', baseline_security_ssh_pubkey_authentication) }}
+_secopt_ssh_remove_conflicting_dropins: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_remove_conflicting_dropins', baseline_security_ssh_remove_conflicting_dropins) }}
+_secopt_ssh_source_allowed: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_source_allowed', baseline_security_ssh_source_allowed) }}
+_secopt_ssh_source_guard_addr: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_source_guard_addr', baseline_security_ssh_source_guard_addr) }}
+_secopt_ssh_use_pam: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_use_pam', baseline_security_ssh_use_pam) }}
+_secopt_ssh_x11_forwarding: >-
+  {{ _baseline_security_options.get('baseline_security_ssh_x11_forwarding', baseline_security_ssh_x11_forwarding) }}
+_secopt_sudo_log_file: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_log_file', baseline_security_sudo_log_file) }}
+_secopt_sudo_log_input: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_log_input', baseline_security_sudo_log_input) }}
+_secopt_sudo_log_output: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_log_output', baseline_security_sudo_log_output) }}
+_secopt_sudo_nopasswd_accounts: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_nopasswd_accounts', baseline_security_sudo_nopasswd_accounts) }}
+_secopt_sudo_passwd_tries: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_passwd_tries', baseline_security_sudo_passwd_tries) }}
+_secopt_sudo_require_password: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_require_password', baseline_security_sudo_require_password) }}
+_secopt_sudo_restrict_su: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_restrict_su', baseline_security_sudo_restrict_su) }}
+_secopt_sudo_su_group: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_su_group', baseline_security_sudo_su_group) }}
+_secopt_sudo_timestamp_timeout: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_timestamp_timeout', baseline_security_sudo_timestamp_timeout) }}
+_secopt_sudo_use_pty: >-
+  {{ _baseline_security_options.get('baseline_security_sudo_use_pty', baseline_security_sudo_use_pty) }}
+_secopt_umask: >-
+  {{ _baseline_security_options.get('baseline_security_umask', baseline_security_umask) }}
+_secopt_baseline_common_accounts: >-
+  {{ _baseline_security_options.get('baseline_common_accounts', baseline_common_accounts) }}
+_secopt_baseline_common_banner_enabled: >-
+  {{ _baseline_security_options.get('baseline_common_banner_enabled', baseline_common_banner_enabled) }}
+
+
 # 내부 파생 값. 외부에서 바꾸지 않는다.
-_baseline_security_ssh_port: "{{ baseline_security_ssh_port | string }}"
+_baseline_security_ssh_port: "{{ _secopt_ssh_port | string }}"
 _baseline_security_su_group: >-
-  {{ baseline_security_sudo_su_group if (baseline_security_sudo_su_group | length > 0)
+  {{ _secopt_sudo_su_group if (_secopt_sudo_su_group | length > 0)
   else ('sudo' if ansible_facts.get('os_family') == 'Debian' else 'wheel') }}
 # sshd_config 지시어. 현대 경로(SEC-001)와 raw 경로(SEC-025)가 같은 목록을 쓴다.
 _baseline_security_ssh_base_directives:
-  - { regexp: '^#?Port', line: "Port {{ baseline_security_ssh_port }}" }
-  - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ baseline_security_ssh_permit_root_login }}" }
-  - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ baseline_security_ssh_password_authentication }}" }
-  - { regexp: '^#?PubkeyAuthentication', line: "PubkeyAuthentication {{ baseline_security_ssh_pubkey_authentication }}" }
-  - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ baseline_security_ssh_max_auth_tries }}" }
-  - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ baseline_security_ssh_client_alive_interval }}" }
-  - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ baseline_security_ssh_client_alive_count_max }}" }
-  - { regexp: '^#?PermitEmptyPasswords', line: "PermitEmptyPasswords {{ baseline_security_ssh_permit_empty_passwords }}" }
-  - { regexp: '^#?KbdInteractiveAuthentication', line: "KbdInteractiveAuthentication {{ baseline_security_ssh_kbd_interactive_authentication }}" }
-  - { regexp: '^#?UsePAM', line: "UsePAM {{ baseline_security_ssh_use_pam }}" }
-  - { regexp: '^#?X11Forwarding', line: "X11Forwarding {{ baseline_security_ssh_x11_forwarding }}" }
-  - { regexp: '^#?AllowAgentForwarding', line: "AllowAgentForwarding {{ baseline_security_ssh_allow_agent_forwarding }}" }
-  - { regexp: '^#?AllowTcpForwarding', line: "AllowTcpForwarding {{ baseline_security_ssh_allow_tcp_forwarding }}" }
-  - { regexp: '^#?PermitTunnel', line: "PermitTunnel {{ baseline_security_ssh_permit_tunnel }}" }
-  - { regexp: '^#?GatewayPorts', line: "GatewayPorts {{ baseline_security_ssh_gateway_ports }}" }
-  - { regexp: '^#?PermitUserEnvironment', line: "PermitUserEnvironment {{ baseline_security_ssh_permit_user_environment }}" }
-  - { regexp: '^#?LoginGraceTime', line: "LoginGraceTime {{ baseline_security_ssh_login_grace_time }}" }
-  - { regexp: '^#?MaxStartups', line: "MaxStartups {{ baseline_security_ssh_max_startups }}" }
-  - { regexp: '^#?MaxSessions', line: "MaxSessions {{ baseline_security_ssh_max_sessions }}" }
-  - { regexp: '^#?LogLevel', line: "LogLevel {{ baseline_security_ssh_log_level }}" }
+  - { regexp: '^#?Port', line: "Port {{ _secopt_ssh_port }}" }
+  - { regexp: '^#?PermitRootLogin', line: "PermitRootLogin {{ _secopt_ssh_permit_root_login }}" }
+  - { regexp: '^#?PasswordAuthentication', line: "PasswordAuthentication {{ _secopt_ssh_password_authentication }}" }
+  - { regexp: '^#?PubkeyAuthentication', line: "PubkeyAuthentication {{ _secopt_ssh_pubkey_authentication }}" }
+  - { regexp: '^#?MaxAuthTries', line: "MaxAuthTries {{ _secopt_ssh_max_auth_tries }}" }
+  - { regexp: '^#?ClientAliveInterval', line: "ClientAliveInterval {{ _secopt_ssh_client_alive_interval }}" }
+  - { regexp: '^#?ClientAliveCountMax', line: "ClientAliveCountMax {{ _secopt_ssh_client_alive_count_max }}" }
+  - { regexp: '^#?PermitEmptyPasswords', line: "PermitEmptyPasswords {{ _secopt_ssh_permit_empty_passwords }}" }
+  - { regexp: '^#?KbdInteractiveAuthentication', line: "KbdInteractiveAuthentication {{ _secopt_ssh_kbd_interactive_authentication }}" }
+  - { regexp: '^#?UsePAM', line: "UsePAM {{ _secopt_ssh_use_pam }}" }
+  - { regexp: '^#?X11Forwarding', line: "X11Forwarding {{ _secopt_ssh_x11_forwarding }}" }
+  - { regexp: '^#?AllowAgentForwarding', line: "AllowAgentForwarding {{ _secopt_ssh_allow_agent_forwarding }}" }
+  - { regexp: '^#?AllowTcpForwarding', line: "AllowTcpForwarding {{ _secopt_ssh_allow_tcp_forwarding }}" }
+  - { regexp: '^#?PermitTunnel', line: "PermitTunnel {{ _secopt_ssh_permit_tunnel }}" }
+  - { regexp: '^#?GatewayPorts', line: "GatewayPorts {{ _secopt_ssh_gateway_ports }}" }
+  - { regexp: '^#?PermitUserEnvironment', line: "PermitUserEnvironment {{ _secopt_ssh_permit_user_environment }}" }
+  - { regexp: '^#?LoginGraceTime', line: "LoginGraceTime {{ _secopt_ssh_login_grace_time }}" }
+  - { regexp: '^#?MaxStartups', line: "MaxStartups {{ _secopt_ssh_max_startups }}" }
+  - { regexp: '^#?MaxSessions', line: "MaxSessions {{ _secopt_ssh_max_sessions }}" }
+  - { regexp: '^#?LogLevel', line: "LogLevel {{ _secopt_ssh_log_level }}" }
   - regexp: '^#?Banner'
     line: >-
-      Banner {{ baseline_security_ssh_banner
-      if ((baseline_common_banner_enabled | default(true)) and (baseline_security_banner_enabled | default(true)))
+      Banner {{ _secopt_ssh_banner
+      if (((_secopt_baseline_common_banner_enabled | default(true)) and (_secopt_banner_enabled | default(true))))
       else 'none' }}
   - { regexp: '^#?IgnoreRhosts', line: "IgnoreRhosts no" }
   - { regexp: '^#?HostbasedAuthentication', line: "HostbasedAuthentication no" }
   - regexp: '^#?\s*AllowGroups'
     line: >-
-      {{ ('AllowGroups ' ~ (baseline_security_ssh_allow_groups | join(' ')))
-      if (baseline_security_ssh_allow_groups | length > 0)
+      {{ ('AllowGroups ' ~ (_secopt_ssh_allow_groups | join(' ')))
+      if (_secopt_ssh_allow_groups | length > 0)
       else '# AllowGroups not restricted by baseline' }}
 _baseline_security_ssh_directives: >-
   {{ _baseline_security_ssh_base_directives
-  + ([{'regexp': '^#?Ciphers', 'line': 'Ciphers ' ~ baseline_security_ssh_ciphers}]
-     if baseline_security_ssh_ciphers | length > 0 else [])
-  + ([{'regexp': '^#?MACs', 'line': 'MACs ' ~ baseline_security_ssh_macs}]
-     if baseline_security_ssh_macs | length > 0 else [])
-  + ([{'regexp': '^#?KexAlgorithms', 'line': 'KexAlgorithms ' ~ baseline_security_ssh_kex_algorithms}]
-     if baseline_security_ssh_kex_algorithms | length > 0 else [])
-  + ([{'regexp': '^#?HostKeyAlgorithms', 'line': 'HostKeyAlgorithms ' ~ baseline_security_ssh_host_key_algorithms}]
-     if baseline_security_ssh_host_key_algorithms | length > 0 else [])
-  + ([{'regexp': '^#?PubkeyAcceptedAlgorithms', 'line': 'PubkeyAcceptedAlgorithms ' ~ baseline_security_ssh_pubkey_accepted_algorithms}]
-     if baseline_security_ssh_pubkey_accepted_algorithms | length > 0 else []) }}
+  + ([{'regexp': '^#?Ciphers', 'line': 'Ciphers ' ~ _secopt_ssh_ciphers}]
+     if _secopt_ssh_ciphers | length > 0 else [])
+  + ([{'regexp': '^#?MACs', 'line': 'MACs ' ~ _secopt_ssh_macs}]
+     if _secopt_ssh_macs | length > 0 else [])
+  + ([{'regexp': '^#?KexAlgorithms', 'line': 'KexAlgorithms ' ~ _secopt_ssh_kex_algorithms}]
+     if _secopt_ssh_kex_algorithms | length > 0 else [])
+  + ([{'regexp': '^#?HostKeyAlgorithms', 'line': 'HostKeyAlgorithms ' ~ _secopt_ssh_host_key_algorithms}]
+     if _secopt_ssh_host_key_algorithms | length > 0 else [])
+  + ([{'regexp': '^#?PubkeyAcceptedAlgorithms', 'line': 'PubkeyAcceptedAlgorithms ' ~ _secopt_ssh_pubkey_accepted_algorithms}]
+     if _secopt_ssh_pubkey_accepted_algorithms | length > 0 else []) }}
+# 이 롤이 관리하는 sshd 지시어 이름. 충돌하는 sshd_config.d drop-in만 골라낼 때 쓴다.
+_baseline_security_sshd_managed_keys: "{{ _baseline_security_ssh_directives | security_sshd_directive_names }}"
 # ssh_port를 출발지 제한으로 열 때는 일반 TCP 포트 목록에서 뺀다.
 _baseline_security_tcp_ports: >-
-  {{ baseline_security_firewall_allowed_tcp_ports | map('string') | list
-  if baseline_security_ssh_allowed_source_ips | length == 0
-  else baseline_security_firewall_allowed_tcp_ports | map('string') | reject('equalto', _baseline_security_ssh_port) | list }}
+  {{ _secopt_firewall_allowed_tcp_ports | map('string') | list
+  if _secopt_ssh_allowed_source_ips | length == 0
+  else _secopt_firewall_allowed_tcp_ports | map('string') | reject('equalto', _baseline_security_ssh_port) | list }}
 # 출발지 제한이 있으면 포트를 source 존에, 없으면 interface 존에 연다.
 _baseline_security_port_zone: >-
-  {{ baseline_security_firewall_source_zone if baseline_security_ssh_allowed_source_ips | length > 0
-  else baseline_security_firewall_interface_zone }}
+  {{ _secopt_firewall_source_zone if _secopt_ssh_allowed_source_ips | length > 0
+  else _secopt_firewall_interface_zone }}
 _baseline_security_ingress: >-
-  {{ baseline_security_firewall_ingress_rules
-  + ([{'port': baseline_security_ssh_port, 'proto': 'tcp', 'sources': baseline_security_ssh_allowed_source_ips}]
-  if baseline_security_ssh_allowed_source_ips | length > 0 else []) }}
+  {{ _secopt_firewall_ingress_rules
+  + ([{'port': _secopt_ssh_port, 'proto': 'tcp', 'sources': _secopt_ssh_allowed_source_ips}]
+  if _secopt_ssh_allowed_source_ips | length > 0 else []) }}
 _baseline_security_firewall_cfg:
-  interface_zone: "{{ baseline_security_firewall_interface_zone }}"
-  source_zone: "{{ baseline_security_firewall_source_zone }}"
-  ssh_port: "{{ baseline_security_ssh_port }}"
-  ssh_allowed_source_ips: "{{ baseline_security_ssh_allowed_source_ips }}"
-  allowed_tcp_ports: "{{ baseline_security_firewall_allowed_tcp_ports }}"
-  allowed_services: "{{ baseline_security_firewall_allowed_services }}"
-  ingress_rules: "{{ baseline_security_firewall_ingress_rules }}"
-  monitoring_subnets: "{{ baseline_security_firewall_monitoring_subnets }}"
-  dmz_ports: "{{ baseline_security_firewall_dmz_ports }}"
-  internal_subnets: "{{ baseline_security_firewall_internal_subnets }}"
-  internal_ports: "{{ baseline_security_firewall_internal_ports }}"
+  interface_zone: "{{ _secopt_firewall_interface_zone }}"
+  source_zone: "{{ _secopt_firewall_source_zone }}"
+  ssh_port: "{{ _secopt_ssh_port }}"
+  ssh_allowed_source_ips: "{{ _secopt_ssh_allowed_source_ips }}"
+  allowed_tcp_ports: "{{ _secopt_firewall_allowed_tcp_ports }}"
+  allowed_services: "{{ _secopt_firewall_allowed_services }}"
+  ingress_rules: "{{ _secopt_firewall_ingress_rules }}"
+  monitoring_subnets: "{{ _secopt_firewall_monitoring_subnets }}"
+  dmz_ports: "{{ _secopt_firewall_dmz_ports }}"
+  internal_subnets: "{{ _secopt_firewall_internal_subnets }}"
+  internal_ports: "{{ _secopt_firewall_internal_ports }}"
+  default_outgoing: "{{ _secopt_firewall_default_outgoing }}"
+  allowed_outgoing_tcp_ports: "{{ _secopt_firewall_allowed_outgoing_tcp_ports }}"
 
 # 표준 준수 감사: 프로파일 이름을 ComplianceAsCode 프로파일 ID와 데이터스트림 패턴으로 바꾼다.
 _baseline_security_compliance_profiles:
   stig: xccdf_org.ssgproject.content_profile_stig
+  # docs/standards.lock.yml의 배포판별 프로파일 ID와 일치시킨다.
   cis_server_l1: >-
     {{ 'xccdf_org.ssgproject.content_profile_cis_level1_server'
     if ansible_facts.get('distribution') == 'Ubuntu'
-    else 'xccdf_org.ssgproject.content_profile_cis' }}
+    else ('xccdf_org.ssgproject.content_profile_cis'
+          if ansible_facts.get('distribution') == 'Debian'
+          else 'xccdf_org.ssgproject.content_profile_cis_server_l1') }}
   cis_server_l2: >-
     {{ 'xccdf_org.ssgproject.content_profile_cis_level2_server'
     if ansible_facts.get('distribution') == 'Ubuntu'
     else 'xccdf_org.ssgproject.content_profile_cis' }}
 _baseline_security_compliance_profile_id: >-
-  {{ _baseline_security_compliance_profiles.get(baseline_security_compliance_profile, 'xccdf_org.ssgproject.content_profile_cis') }}
-_baseline_security_compliance_datastream_globs:
-  - /usr/share/xml/scap/ssg/content/ssg-rhel*-ds.xml
-  - /usr/share/xml/scap/ssg/content/ssg-ubuntu*-ds.xml
-  - /usr/share/xml/scap/ssg/content/ssg-debian*-ds.xml
+  {{ _baseline_security_compliance_profiles.get(_secopt_compliance_profile, 'xccdf_org.ssgproject.content_profile_cis') }}
+# 대상 배포판과 버전에 맞는 데이터스트림 하나만 찾는다. 다른 배포판/버전 파일을 고르지 않는다.
+_baseline_security_compliance_datastream_globs: >-
+  {{ ['/usr/share/xml/scap/ssg/content/ssg-rhel' ~ (ansible_facts.get('distribution_major_version', '') | string) ~ '-ds.xml']
+     if ansible_facts.get('distribution', '') in ['RedHat', 'Rocky', 'CentOS', 'AlmaLinux', 'OracleLinux']
+     else (['/usr/share/xml/scap/ssg/content/ssg-ubuntu' ~ ((ansible_facts.get('distribution_version', '') | string).split('.')[:2] | join('')) ~ '-ds.xml']
+       if ansible_facts.get('distribution', '') == 'Ubuntu'
+       else (['/usr/share/xml/scap/ssg/content/ssg-debian' ~ (ansible_facts.get('distribution_major_version', '') | string) ~ '-ds.xml']
+         if ansible_facts.get('distribution', '') == 'Debian'
+         else [])) }}
 _baseline_security_compliance_datastream: >-
   {{ (baseline_security_compliance_tool_probe.stdout | default('') | regex_findall('(?m)^DATASTREAM=(.+)$') | first) | default('', true) }}
 
@@ -104,6 +397,17 @@ _baseline_security_audit_loaded_probe_cmd: |
   set -e
   auditctl -l
   echo __BASELINE_OTHER_RULES__
-  for f in {{ baseline_security_audit_rules_dir }}/*.rules; do
-    if [ -f "$f" ] && [ "$f" != "{{ baseline_security_audit_rules_file }}" ]; then cat "$f"; fi
+  for f in {{ _secopt_audit_rules_dir }}/*.rules; do
+    if [ -f "$f" ] && [ "$f" != "{{ _secopt_audit_rules_file }}" ]; then cat "$f"; fi
   done
+  printf '\n__BASELINE_AUDIT_STATE__\n'
+  auditctl -s
+
+# AppArmor 커널 probe 값은 정확히 비교한다. 'unavailable'이 'available'을 포함하지 않게 한다.
+_baseline_security_apparmor_available: "{{ (baseline_security_apparmor_kernel.stdout | default('') | trim) == 'available' }}"
+# AIDE 설정 파일 경로: Debian/Ubuntu는 /etc/aide/aide.conf, RHEL 계열은 /etc/aide.conf.
+_baseline_security_aide_config: >-
+  {{ '/etc/aide/aide.conf' if ansible_facts.get('os_family', '') == 'Debian' else '/etc/aide.conf' }}
+# auditd 패키지 이름: Debian/Ubuntu는 auditd, RHEL 계열은 audit.
+_baseline_security_audit_package: >-
+  {{ 'auditd' if ansible_facts.get('os_family', '') == 'Debian' else 'audit' }}

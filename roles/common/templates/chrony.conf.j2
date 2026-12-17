@@ -1,9 +1,9 @@
 # Managed by Ansible - baseline common
-{% set nts = baseline_common_ntp_nts_enabled | default(false) | bool %}
-{% for pool in baseline_common_ntp_pools %}
+{% set nts = ((baseline_resolved_settings | default({})).get('baseline_common_ntp_nts_enabled', baseline_common_ntp_nts_enabled)) | default(false) | bool %}
+{% for pool in ((baseline_resolved_settings | default({})).get('baseline_common_ntp_pools', baseline_common_ntp_pools)) %}
 pool {{ pool }} iburst{{ ' nts' if nts else '' }}
 {% endfor %}
-{% for server in baseline_common_ntp_servers %}
+{% for server in ((baseline_resolved_settings | default({})).get('baseline_common_ntp_servers', baseline_common_ntp_servers)) %}
 server {{ server }} iburst{{ ' nts' if nts else '' }}
 {% endfor %}
 

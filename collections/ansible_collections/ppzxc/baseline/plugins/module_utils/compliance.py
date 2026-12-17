@@ -8,7 +8,8 @@ from datetime import date
 from typing import Any
 
 REQUIRED_EXCEPTION_FIELDS = ("control", "reason", "owner", "expires")
-_OSCAP_RESULT = re.compile(r"Result\s+([a-zA-Z0-9_]+)\s+([a-zA-Z0-9_]+)")
+_OSCAP_RULE = re.compile(r"^\s*Rule\s+(\S+)")
+_OSCAP_RESULT = re.compile(r"^\s*Result\s+([a-zA-Z0-9_]+)(?:\s+(\S+))?")
 _CONTROL_REF = re.compile(r"^(CIS|CIS-Docker|NIST|STIG)(?:[ -].+)$")
 
 
@@ -35,15 +36,22 @@ def validate_exceptions(entries: Any, today: date | None = None) -> list[str]:
         if not isinstance(entry, Mapping):
             errors.append(f"예외 #{index + 1}: 객체가 아닙니다")
             continue
-        missing = [field for field in REQUIRED_EXCEPTION_FIELDS if not str(entry.get(field, "")).strip()]
-        control = entry.get("control", f"#{index + 1}")
+        control_value = entry.get("control")
+        control = control_value.strip() if isinstance(control_value, str) and control_value.strip() else f"#{index + 1}"
+        missing: list[str] = []
+        for field in ("control", "reason", "owner"):
+            value = entry.get(field)
+            if not isinstance(value, str) or not value.strip():
+                missing.append(field)
+        expires_value = entry.get("expires")
+        expires = _parse_date(expires_value)
+        if expires is None:
+            missing.append("expires")
+            errors.append(f"예외 {control}: expires는 YYYY-MM-DD여야 합니다")
         if missing:
             errors.append(f"예외 {control}: 필수 필드 누락({', '.join(missing)})")
-        expires = _parse_date(entry.get("expires"))
-        if entry.get("expires") and expires is None:
-            errors.append(f"예외 {control}: expires는 YYYY-MM-DD여야 합니다")
         if expires is not None and expires < current:
-            errors.append(f"예외 {control}: 만료됨({entry.get('expires')})")
+            errors.append(f"예외 {control}: 만료됨({expires_value})")
     return errors
 
 
@@ -80,11 +88,24 @@ def exceptions_expired(entries: Any, today: str | None = None) -> list[dict[str,
 
 
 def parse_oscap_results(stdout: str) -> dict[str, Any]:
-    """`oscap xccdf eval` 표준 출력에서 규칙 결과를 집계한다."""
+    """`oscap xccdf eval` 표준 출력에서 규칙 결과를 집계한다.
+
+    OpenSCAP 1.4+는 `Rule <id>`와 `Result <value>`를 별도 줄에 쓰고, 예전 형식처럼
+    `Result <value> <id>`가 한 줄에 오는 출력도 받는다.
+    """
     rules: dict[str, str] = {}
-    for match in _OSCAP_RESULT.finditer(stdout or ""):
-        result, rule = match.group(1), match.group(2)
-        if rule not in rules:
+    current_rule: str | None = None
+    for line in (stdout or "").splitlines():
+        rule_match = _OSCAP_RULE.match(line)
+        if rule_match:
+            current_rule = rule_match.group(1)
+            continue
+        result_match = _OSCAP_RESULT.match(line)
+        if not result_match:
+            continue
+        result = result_match.group(1)
+        rule = result_match.group(2) or current_rule
+        if rule and rule not in rules:
             rules[rule] = result
     passed = sum(1 for value in rules.values() if value == "pass")
     failed = sum(1 for value in rules.values() if value in ("fail", "error"))

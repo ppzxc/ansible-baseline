@@ -15,6 +15,7 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.common_hardening im
     merge_sysctl_settings,
     mount_option_findings,
     os_support_findings,
+    pam_faillock_auth_text,
     partition_findings,
     preflight_issues,
     root_encryption_findings,
@@ -25,6 +26,8 @@ from ansible_collections.ppzxc.baseline.plugins.module_utils.common_hardening im
     validate_pam_text,
 )
 from ansible_collections.ppzxc.baseline.plugins.module_utils.raw_provisioning import (
+    raw_chrony_nts_guard_cmd,
+    raw_remove_lines,
     raw_service_disabled_cmd,
     raw_sudoers_line,
     raw_yum_remove_cmd,
@@ -109,6 +112,8 @@ def test_root_encryption_findings():
     assert root_encryption_findings(encrypted) == []
     plain = "SOURCE=/dev/sda2\nFSTYPE=xfs\nTYPES=part\nDM_UUID=\n"
     assert root_encryption_findings(plain)
+    fake_name = "SOURCE=/dev/mapper/vg-luksroot\nFSTYPE=xfs\nTYPES=lvm,part,disk\nDM_UUID=LVM-abc\n"
+    assert root_encryption_findings(fake_name)
     overlay = "SOURCE=overlay\nFSTYPE=overlay\nTYPES=\nDM_UUID=\n"
     assert root_encryption_findings(overlay)
     assert root_encryption_findings(plain, container=True) == []
@@ -279,6 +284,7 @@ def test_managed_account_homes_skips_absent_and_unknown():
 def test_pam_text_validator_and_templates():
     valid = "# comment\nauth required pam_faillock.so preauth\npassword requisite pam_pwhistory.so remember=5\n"
     assert validate_pam_text(valid) == []
+    assert validate_pam_text("-password optional pam_gnome_keyring.so\n") == []
     assert validate_pam_text("bogus required pam_unix.so\n")
     assert validate_pam_text("auth required\n")
     assert validate_pam_text("auth [default=die pam_faillock.so\n")
@@ -295,6 +301,35 @@ def test_pam_text_validator_and_templates():
     assert "remember = 5" in _render("pwhistory.conf.j2", **policy)
     flk = _render("faillock.conf.j2", **policy)
     assert "deny = 5" in flk and "unlock_time = 900" in flk
+
+
+def test_pam_faillock_auth_adjusts_pam_unix_success_jump_idempotently():
+    original = (
+        "@include common-auth\n"
+        "auth [success=1 default=ignore] pam_unix.so nullok\n"
+        "auth requisite pam_deny.so\n"
+        "auth required pam_permit.so\n"
+    )
+    merged = pam_faillock_auth_text(original)
+    lines = merged.splitlines()
+    unix = next(i for i, line in enumerate(lines) if "pam_unix.so" in line)
+    assert "success=2" in lines[unix]
+    assert "pam_faillock.so preauth" in lines[unix - 1]
+    assert "pam_faillock.so authfail" in lines[unix + 1]
+    assert pam_faillock_auth_text(merged) == merged
+    broken = original.replace("auth requisite pam_deny.so", "auth [default=die] pam_faillock.so authfail\n"
+                                                             "auth requisite pam_deny.so")
+    repaired = pam_faillock_auth_text(broken)
+    assert "success=2" in repaired
+
+
+def test_raw_helpers_cover_service_runlevels_core_cleanup_and_chrony_nts():
+    disabled = raw_service_disabled_cmd("cups")
+    assert "[0-6]:on" in disabled
+    cleaned = raw_remove_lines("# keep\n*\thard\tcore\t0\nroot\tsoft\tnofile\t1\n", [r"^\s*\*\s+hard\s+core\s+"])
+    assert "core" not in cleaned and "keep" in cleaned and "nofile" in cleaned
+    guard = raw_chrony_nts_guard_cmd()
+    assert "chronyd --version" in guard and "4" in guard and "NTS" in guard
 
 
 def test_common_tasks_wire_new_options_and_sudo_default():
@@ -319,6 +354,11 @@ def test_common_tasks_wire_new_options_and_sudo_default():
     raw_names = " ".join(str(task.get("name", "")) for task in raw_tasks)
     assert "COMMON-091" in raw_names and "COMMON-094" in raw_names
     assert "baseline_common_epel_enabled" in raw_text
+    assert "libpam-pwquality" in main_text
+    assert "pam_faillock_auth_text" in main_text
+    assert "/etc/security/limits.d/99-core.conf" in raw_text
+    assert "raw_chrony_nts_guard_cmd" in raw_text
+    assert "ansible_become_method" in main_text and "baseline_security_sudo_nopasswd_accounts" in main_text
 
 
 # --- raw helpers --------------------------------------------------------------------

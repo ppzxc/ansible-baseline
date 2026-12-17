@@ -9,7 +9,7 @@
 | 항목 | 옵션(기본값) | 태스크(Spec ID) | 실패 조건 |
 | --- | --- | --- | --- |
 | OS 매트릭스·EOL | `baseline_common_os_support_matrix` (RedHat 9/10, Rocky 9/10, Ubuntu 22.04/24.04, Debian 12/13), `baseline_common_allow_legacy_os` (`false`) | `[COMMON-060]` | 지원 밖 배포판/버전. CentOS/RHEL 6·7은 호스트 옵션 `baseline_common_allow_legacy_os: true`가 있는 raw 경로만 경고로 허용 |
-| 루트 디스크 암호화 | `baseline_common_require_encrypted_root` (`true`) | `[COMMON-061]` | `/`가 블록 장치가 아니거나 `lsblk`/dm uuid에서 `crypt`/LUKS가 확인되지 않음 |
+| 루트 디스크 암호화 | `baseline_common_require_encrypted_root` (`true`) | `[COMMON-061]` | `/`가 블록 장치가 아니거나 `lsblk`/dm uuid에서 `crypt`/LUKS가 확인되지 않음. 장치 이름에 `luks`가 들어간 것만으로는 통과하지 않음 |
 | UEFI Secure Boot | `baseline_common_require_secure_boot` (`true`) | `[COMMON-062]` | 레거시 BIOS, Secure Boot 비활성, efivar를 읽을 수 없음 |
 | 별도 파티션 | `baseline_common_required_partitions` (`/`, `/var`, `/var/log`, `/var/log/audit`, `/home`) | `[COMMON-063]` | 필수 마운트 지점이 `findmnt`에 없음 |
 | 마운트 옵션 | `baseline_common_mount_options` (`/tmp`, `/var/tmp`, `/dev/shm`, `/home`) | `[COMMON-064]` | 마운트 지점이 없거나 `nodev/nosuid/noexec` 중 빠진 옵션이 있음 |

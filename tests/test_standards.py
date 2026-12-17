@@ -43,6 +43,27 @@ def test_standards_lock_has_platform_profiles_and_refresh_procedure() -> None:
         assert platform["stig_release"]
         assert {"cis_server_l1", "cis_server_l2", "stig"} <= set(platform["profiles"])
         assert all(platform["profiles"].values())
+    by_distro = {platform["distribution"]: platform for platform in lock["platforms"]}
+    for distro in ("RedHat", "Rocky"):
+        profiles = by_distro[distro]["profiles"]
+        assert profiles["cis_server_l1"] != profiles["cis_server_l2"]
+        assert profiles["cis_server_l1"].endswith("_cis_server_l1")
+
+
+def test_stig_references_exist_in_the_locked_stig_release() -> None:
+    lock = yaml.safe_load((ROOT / "docs" / "standards.lock.yml").read_text(encoding="utf-8"))
+    rule_ids = set(lock["stig_rules"]["RHEL-09"]["rule_ids"])
+    assert lock["stig_rules"]["RHEL-09"]["release"] == "V2R4"
+    for controller in sorted((ROOT / "docs" / "controls").glob("*.yml")):
+        data = yaml.safe_load(controller.read_text(encoding="utf-8"))
+        for spec_id, refs in data["controls"].items():
+            for ref in refs:
+                if not ref.startswith("STIG "):
+                    continue
+                ids = re.findall(r"RHEL-09-\d{6}", ref)
+                assert ids, (spec_id, ref)
+                for rule_id in ids:
+                    assert rule_id in rule_ids, (spec_id, rule_id)
 
 
 def test_every_spec_id_has_a_standard_control_mapping_and_no_unknown_reference() -> None:
@@ -76,6 +97,20 @@ def test_exception_registry_validation_detects_missing_fields_and_expiry() -> No
     assert len(expired_exceptions(ok + bad, today)) == 1
 
 
+def test_exception_registry_rejects_null_fields_and_invalid_expiry() -> None:
+    today = date(2026, 12, 16)
+    for entry in (
+        {"control": "CIS 5.2.1", "reason": "legacy", "owner": "ops", "expires": None},
+        {"control": "CIS 5.2.1", "reason": "legacy", "owner": "ops", "expires": False},
+        {"control": "CIS 5.2.1", "reason": "legacy", "owner": "ops", "expires": 0},
+        {"control": "CIS 5.2.1", "reason": "legacy", "owner": "ops", "expires": "not-a-date"},
+        {"control": None, "reason": "legacy", "owner": "ops", "expires": "2027-01-31"},
+        {"control": "CIS 5.2.1", "reason": None, "owner": "ops", "expires": "2027-01-31"},
+        {"control": "CIS 5.2.1", "reason": "legacy", "owner": None, "expires": "2027-01-31"},
+    ):
+        assert validate_exceptions([entry], today), entry
+
+
 def test_parse_oscap_results_computes_pass_rate() -> None:
     output = """
 Title  Check enabled
@@ -90,3 +125,25 @@ Result notapplicable rule_1004
     assert parsed["failed"] == 1
     assert parsed["other"] == 1
     assert parsed["pass_percentage"] == 50.0
+
+
+def test_parse_oscap_results_supports_rule_and_result_on_separate_lines() -> None:
+    output = """
+Title   Ensure SELinux is not disabled
+Rule    xccdf_org.ssgproject.content_rule_selinux_state
+Result  pass
+
+Title   Ensure root login is disabled
+Rule    xccdf_org.ssgproject.content_rule_sshd_disable_root_login
+Result  fail
+
+Title   Some other rule
+Rule    xccdf_org.ssgproject.content_rule_other
+Result  notapplicable
+"""
+    parsed = parse_oscap_results(output)
+    assert parsed["total"] == 3
+    assert parsed["passed"] == 1
+    assert parsed["failed"] == 1
+    assert parsed["other"] == 1
+    assert parsed["results"]["xccdf_org.ssgproject.content_rule_selinux_state"] == "pass"

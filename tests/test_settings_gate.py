@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -150,6 +151,37 @@ def test_read_setting_documents_uses_host_options_and_optional_404() -> None:
     assert out["host"]["baseline_common_timezone"] == "Asia/Seoul"
     assert out["secret_host"]["baseline_security_rsyslog_remote_client_key"] == "secret"
     assert out["secret_common"] == {}
+
+
+def test_structured_env_values_are_parsed_and_validated() -> None:
+    specs = {
+        "baseline_common_sysctl_extra_settings": "E",
+        "baseline_common_ntp_servers": "E",
+        "baseline_common_timezone": "E",
+    }
+    out = _resolve(
+        env={
+            "BASELINE_COMMON_SYSCTL_EXTRA_SETTINGS": '{"vm.swappiness": 10}',
+            "BASELINE_COMMON_NTP_SERVERS": json.dumps(["time-a.example.com"]),
+            "BASELINE_COMMON_TIMEZONE": "UTC",
+        },
+        specs=specs,
+    )
+    assert out["baseline_common_sysctl_extra_settings"] == {"vm.swappiness": 10}
+    assert out["baseline_common_ntp_servers"] == ["time-a.example.com"]
+    assert out["baseline_common_timezone"] == "UTC"
+    for bad in ("not-json", "[]", '"text"'):
+        with pytest.raises(SelectError) as error:
+            _resolve(
+                env={"BASELINE_COMMON_SYSCTL_EXTRA_SETTINGS": bad},
+                specs=specs,
+            )
+        assert "BASELINE_COMMON_SYSCTL_EXTRA_SETTINGS" in str(error.value)
+    with pytest.raises(SelectError):
+        _resolve(
+            env={"BASELINE_COMMON_NTP_SERVERS": '{"not": "a list"}'},
+            specs=specs,
+        )
 
 
 def test_blank_values_fall_through_in_resolve_setting() -> None:

@@ -120,7 +120,6 @@ def root_encryption_findings(probe_text: str | None, container: bool = False) ->
         or "crypto_luks" in types
         or fstype.lower() in ("crypto_luks", "crypt")
         or dm_uuid.upper().startswith("CRYPT-")
-        or "luks" in source.lower()
     )
     if not encrypted:
         return [_finding("encryption", f"root filesystem is not encrypted with LUKS/TPM ({source})")]
@@ -430,7 +429,7 @@ def validate_pam_text(text: str | None) -> list[str]:
             errors.append(f"line {number}: NUL byte")
             continue
         first = line.split(None, 1)
-        if len(first) < 2 or first[0] not in PAM_TYPES:
+        if len(first) < 2 or not re.fullmatch(r"-?(auth|account|password|session)", first[0]):
             errors.append(f"line {number}: invalid PAM type")
             continue
         rest = first[1].lstrip()
@@ -449,6 +448,50 @@ def validate_pam_text(text: str | None) -> list[str]:
         if not control or not tail:
             errors.append(f"line {number}: empty PAM control or module")
     return errors
+
+
+_PAM_PREAUTH = re.compile(r"^\s*auth\s+required\s+pam_faillock\.so\s+preauth\b")
+_PAM_AUTHFAIL = re.compile(r"^\s*auth\s+\[default=die\]\s+pam_faillock\.so\s+authfail\b")
+_PAM_UNIX_AUTH = re.compile(r"^\s*auth\s+.*pam_unix\.so\b")
+
+
+def pam_faillock_auth_text(
+    text: str | None,
+    preauth_line: str = "auth required pam_faillock.so preauth",
+    authfail_line: str = "auth [default=die] pam_faillock.so authfail",
+) -> str:
+    """Debian common-auth에 faillock preauth/authfail을 넣고 pam_unix 성공 점프를 보정한다."""
+    lines = (text or "").replace("\r", "").splitlines()
+    orig_unix = next(
+        (index for index, line in enumerate(lines) if _PAM_UNIX_AUTH.search(line) and not line.lstrip().startswith("#")),
+        None,
+    )
+    if orig_unix is None:
+        return text or ""
+    already_after = (
+        orig_unix + 1 < len(lines) and bool(_PAM_AUTHFAIL.search(lines[orig_unix + 1]))
+    )
+    clean = [line for line in lines if not _PAM_PREAUTH.search(line) and not _PAM_AUTHFAIL.search(line)]
+    unix_index = next(
+        index for index, line in enumerate(clean) if _PAM_UNIX_AUTH.search(line) and not line.lstrip().startswith("#")
+    )
+    unix_line = clean[unix_index]
+
+    def _bump(match: re.Match[str]) -> str:
+        value = int(match.group(2))
+        if already_after:
+            new_value = 2 if value == 1 else value
+        else:
+            new_value = value + 1
+        return f"{match.group(1)}{new_value}"
+
+    unix_line = re.sub(r"(\bsuccess=)(\d+)", _bump, unix_line, count=1)
+    merged = (
+        clean[:unix_index]
+        + [preauth_line, unix_line, authfail_line]
+        + clean[unix_index + 1 :]
+    )
+    return "\n".join(merged) + "\n"
 
 
 def preflight_issues(findings: Iterable[Mapping[str, Any]] | None, strict: bool = True) -> tuple[list[str], list[str]]:
@@ -494,6 +537,7 @@ FILTERS = {
         "account_security_findings": account_security_findings,
         "managed_account_homes": managed_account_homes,
         "validate_pam_text": validate_pam_text,
+        "pam_faillock_auth_text": pam_faillock_auth_text,
         "preflight_issues": preflight_issues,
         "check_preflight_filter": check_preflight_filter,
     }.items()

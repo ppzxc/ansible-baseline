@@ -28,7 +28,7 @@ uv run ansible-playbook site.yml -e target_hosts=host-a
 
 ## 3. 표준 준수 감사와 AIDE
 
-- 적용과 분리된 감사 모드는 `-e baseline_compliance_only=true`(또는 env `BASELINE_COMPLIANCE_ONLY=true`)로 실행한다. 호스트 설정을 바꾸지 않고 OpenSCAP 결과·예외·정책 편차·충족률을 컨트롤러 `baseline_security_compliance_evidence_dir`에 남긴다.
+- 적용과 분리된 감사 모드는 대상 선택과 함께 `-e target_hosts=host-a -e baseline_compliance_only=true`(또는 env `BASELINE_COMPLIANCE_ONLY=true`)로 실행한다. `target_hosts` 없이 OpenBao 전체를 대상으로 하려면 `baseline_apply=true`가 있어야 감사가 실행된다. 대상 선택이 없으면 preview로 분기한다. 호스트 설정을 바꾸지 않고 OpenSCAP 결과·예외·정책 편차·충족률을 컨트롤러 `baseline_security_compliance_evidence_dir`에 남긴다.
 - 일반 적용에서도 `baseline_security_compliance_scan_enabled=true`이면 마지막에 감사를 실행한다.
 - OpenSCAP와 ComplianceAsCode 데이터스트림(`scap-security-guide`)이 없으면 감사는 한계를 출력하고 실패한다. 조용히 성공으로 처리하지 않는다. 도구가 없는 호스트는 오프라인 감사 또는 도구 설치 호스트에서 실행한다.
 - AIDE 초기 데이터베이스는 모든 베이스라인 변경 뒤 `/var/lib/aide/aide.db.gz`에 만든다. `baseline_security_aide_enabled`로 끄고 켤 수 있으며 정기 점검은 `/etc/cron.d/baseline-aide`에 배치된다. 무결성 인벤토리(SUID/SGID, 세계 쓰기 가능 파일, capability, 패키지 무결성)는 `baseline_security_integrity_check_enabled`로 조정한다.
@@ -49,7 +49,8 @@ uv run ansible-playbook site.yml -e target_hosts=host-a
 
 ### sudo 실패
 
-- 관리자 sudo는 기본 비밀번호 재인증이다. 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다.
+- 관리자 sudo는 기본 비밀번호 재인증이다. 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다. 적용 전 가드는 현재 접속 계정의 sudoers가 비밀번호 재인증으로 바뀌는데 승격 비밀번호가 비어 있으면 중단한다. 현재 접속 계정을 `baseline_security_sudo_nopasswd_accounts`에 넣거나 OpenBao 승격 Credential에 비밀번호를 설정한다.
+- `su` 승격을 쓰는 호스트는 root 비밀번호를 잠그면(`baseline_common_lock_root_account=true`) 다음 승격이 실패한다. 가드가 이를 막으므로 sudo 승격으로 바꾸거나 승인된 예외로 `baseline_common_lock_root_account=false`를 둔다.
 - sudoers 조각은 `visudo -cf`로 검증된 뒤에만 교체된다. 실패하면 기존 파일이 유지된다. `/etc/sudoers.d/90-<계정>`과 `/etc/sudoers.d/99-security-policy`를 확인한다.
 - `su` 제한과 sudoers 하드닝 옵션은 `docs/baseline-options.md` S05b를 본다.
 

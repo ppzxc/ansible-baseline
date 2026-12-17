@@ -2,32 +2,32 @@
 - name: "[ACC-010] Validate the automation host key verification policy"
   ansible.builtin.assert:
     that:
-      - baseline_access_security_host_key_verification in ['known_hosts', 'ssh_ca', 'bootstrap_unverified']
+      - _accopt_host_key_verification in ['known_hosts', 'ssh_ca', 'bootstrap_unverified']
       - >-
-        baseline_access_security_host_key_verification != 'ssh_ca'
-        or '@cert-authority' in (baseline_access_security_known_hosts | default(''))
+        _accopt_host_key_verification != 'ssh_ca'
+        or '@cert-authority' in (_accopt_known_hosts | default(''))
       - >-
-        baseline_access_security_host_key_verification != 'bootstrap_unverified'
-        or (baseline_access_security_bootstrap_allow_unverified_host_key | bool)
+        _accopt_host_key_verification != 'bootstrap_unverified'
+        or (_accopt_bootstrap_allow_unverified_host_key | bool)
     fail_msg: >-
       호스트 키 검증 정책이 올바르지 않습니다. known_hosts 또는 @cert-authority가 있는 ssh_ca를 쓰거나,
       부트스트랩 미검증은 baseline_access_security_bootstrap_allow_unverified_host_key=true로 명시하십시오.
     quiet: true
-  when: baseline_access_security_enabled | bool
+  when: _accopt_enabled | bool
 
 - name: "[ACC-001] Skip access security if disabled"
   ansible.builtin.debug:
     msg: "Access security is disabled (baseline_access_security_enabled=false). Skipping setup."
-  when: not baseline_access_security_enabled | bool
+  when: not _accopt_enabled | bool
 
 - name: "[ACC-002] Warn that this OpenSSH cannot trust a CA (CentOS 6)"
   ansible.builtin.debug:
     msg: >-
       CentOS 6 / OpenSSH 5.3 does not support TrustedUserCAKeys. {{ inventory_hostname }} keeps the offline break-glass key only.
   when:
-    - baseline_access_security_enabled | bool
-    - baseline_access_security_ssh_ca_enabled | bool
-    - baseline_access_security_ssh_ca_public_key | length > 0
+    - _accopt_enabled | bool
+    - _accopt_ssh_ca_enabled | bool
+    - _accopt_ssh_ca_public_key | length > 0
     - _baseline_access_security_legacy_ssh | bool
 
 # 1. OpenBao SSH CA 공개키와 principals
@@ -42,8 +42,8 @@
 
 - name: "[ACC-004] Deploy the OpenBao SSH CA public key"
   ansible.builtin.copy:
-    content: "{{ baseline_access_security_ssh_ca_public_key }}\n"
-    dest: "{{ baseline_access_security_ssh_ca_path }}"
+    content: "{{ _accopt_ssh_ca_public_key }}\n"
+    dest: "{{ _accopt_ssh_ca_path }}"
     owner: root
     group: root
     mode: "0644"
@@ -52,7 +52,7 @@
 
 - name: "[ACC-005] Ensure the AuthorizedPrincipals directory exists"
   ansible.builtin.file:
-    path: "{{ baseline_access_security_principals_dir }}"
+    path: "{{ _accopt_principals_dir }}"
     state: directory
     owner: root
     group: root
@@ -63,13 +63,13 @@
 - name: "[ACC-006] Create the principals file of each admin account"
   ansible.builtin.template:
     src: auth-principals.j2
-    dest: "{{ baseline_access_security_principals_dir }}/{{ item.name }}"
+    dest: "{{ _accopt_principals_dir }}/{{ item.name }}"
     owner: root
     group: root
     mode: "0644"
   vars:
-    _baseline_access_security_principals: "{{ item.principals | default(baseline_access_security_allowed_principals) }}"
-  loop: "{{ baseline_common_accounts | default([]) }}"
+    _baseline_access_security_principals: "{{ item.principals | default(_accopt_allowed_principals) }}"
+  loop: "{{ _accopt_baseline_common_accounts | default([]) }}"
   loop_control:
     label: "{{ item.name }}"
   when:
@@ -88,9 +88,9 @@
     validate: "/usr/sbin/sshd -t -f %s"
   loop:
     - regexp: "^#?TrustedUserCAKeys"
-      line: "TrustedUserCAKeys {{ baseline_access_security_ssh_ca_path }}"
+      line: "TrustedUserCAKeys {{ _accopt_ssh_ca_path }}"
     - regexp: "^#?AuthorizedPrincipalsFile"
-      line: "AuthorizedPrincipalsFile {{ baseline_access_security_principals_dir }}/%u"
+      line: "AuthorizedPrincipalsFile {{ _accopt_principals_dir }}/%u"
   loop_control:
     label: "{{ item.line }}"
   when: _baseline_access_security_ca_active | bool
@@ -99,7 +99,7 @@
 # 2. Boundary 대상 노드 메타데이터
 - name: "[ACC-008] Create the Boundary target metadata directory"
   ansible.builtin.file:
-    path: "{{ baseline_access_security_boundary_metadata_path | dirname }}"
+    path: "{{ _accopt_boundary_metadata_path | dirname }}"
     state: directory
     owner: root
     group: root
@@ -108,14 +108,14 @@
 
 - name: "[ACC-009-CHECK] Check for existing Boundary target node metadata"
   ansible.builtin.stat:
-    path: "{{ baseline_access_security_boundary_metadata_path }}"
+    path: "{{ _accopt_boundary_metadata_path }}"
   register: baseline_access_security_boundary_stat
   when: _baseline_access_security_boundary_active | bool
 
 # 첫 프로비저닝 시각을 지킨다. 매번 "지금"을 쓰면 내용이 매번 달라 두 번째 적용이 바뀐 것으로 보인다.
 - name: "[ACC-009-READ] Read the existing metadata to keep the original provisioned_at"
   ansible.builtin.slurp:
-    src: "{{ baseline_access_security_boundary_metadata_path }}"
+    src: "{{ _accopt_boundary_metadata_path }}"
   register: baseline_access_security_boundary_raw
   when:
     - _baseline_access_security_boundary_active | bool
@@ -132,7 +132,7 @@
 - name: "[ACC-009] Write the Boundary target node metadata"
   ansible.builtin.template:
     src: boundary-node-metadata.json.j2
-    dest: "{{ baseline_access_security_boundary_metadata_path }}"
+    dest: "{{ _accopt_boundary_metadata_path }}"
     owner: root
     group: root
     mode: "0644"

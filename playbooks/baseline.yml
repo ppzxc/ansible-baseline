@@ -199,6 +199,13 @@
         label: "{{ item.key }}"
       no_log: true
 
+    - name: Remember the resolved baseline options as one mapping
+      ansible.builtin.set_fact:
+        baseline_resolved_settings: >-
+          {{ (baseline_config_fake_result.settings if baseline_fake_openbao is defined
+              else baseline_config_real_result.settings) | default({}) }}
+      no_log: true
+
     - name: Resolve the SSH host key verification arguments
       ansible.builtin.set_fact:
         _baseline_host_key_policy: >-
@@ -220,6 +227,7 @@
         mode: "0600"
       delegate_to: localhost
       changed_when: false
+      check_mode: false
 
     - name: Warn that the bootstrap host key exception is active
       when: _baseline_host_key_policy.unverified | bool

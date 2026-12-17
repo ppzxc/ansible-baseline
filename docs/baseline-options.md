@@ -21,6 +21,7 @@ ENV (환경 변수, 실행 오버라이드)
 - **호스트 고정 키(host-bound)** 는 ENV를 읽지 않는다. OpenBao 호스트 문서 > OpenBao 공통 문서 > Inventory > 기본값 순이다.
 - **비밀(secret)** 은 ENV와 OpenBao 비밀 문서(`secrets/...`)만 읽는다. Inventory에 비밀 키가 있으면 값을 출력하지 않고 실패한다. 해당 태스크는 `no_log: true`.
 - **선택자/구조 값** 은 Inventory와 extra vars에 남긴다(`provision_allowed`, `provision_excluded`, `firewall_unmanaged`, `raw_provisioning_path` 등).
+- 구조 값(dict/list) 옵션을 ENV로 줄 때는 JSON 문자열로 준다. 예: `BASELINE_COMMON_SYSCTL_EXTRA_SETTINGS='{"vm.swappiness":10}'`, `BASELINE_COMMON_NTP_SERVERS='["time-a.example.com"]'`. JSON이 아니거나 기대 타입과 다르면 해석 관문이 실패한다. 일반 문자열 옵션은 그대로 문자열로 해석한다.
 - OpenBao는 네임스페이스 `infra`, KV v2 마운트 `inventory/`와 `secrets/`다. 새 마운트를 만들지 않는다.
 - Git의 롤 기본값에는 운영 방화벽, SSH 상세, IP, 포트, 비밀을 넣지 않는다. 테스트 픽스처 값만 허용한다.
 - 키 이름은 롤 변수 이름(`baseline_<롤>_*`)과 같게 쓴다. ENV 이름은 키를 대문자로 쓴 것이다. 예: `baseline_security_ssh_max_auth_tries` → `BASELINE_SECURITY_SSH_MAX_AUTH_TRIES`. 단, 기존 실행 변수 `TARGET_HOSTS`, `BASELINE_APPLY`, `TARGET_REMOVED_USERS`, `VAULT_*`는 기존 이름을 유지한다.
@@ -371,7 +372,7 @@ baseline:
 | `baseline_security_audit_rules_file` | `{{ rules_dir }}/overseer.rules` | `D`(파생) | 기존 | 고정 표 계약 |
 | `baseline_security_audit_space_left_action` | `syslog` | `E` | 신규 | `auditd.conf` |
 | `baseline_security_audit_admin_space_left_action` | `halt` | `E` | 신규 | 정책 결정(`single`/`halt`) |
-| `baseline_security_audit_max_log_file_action` | `keep_logs` | `E` | 신규 | |
+| `baseline_security_audit_max_log_file_action` | `rotate` | `E` | 신규 | |
 | `baseline_security_audit_disk_full_action` | `halt` | `E` | 신규 | 정책 결정 |
 | `baseline_security_audit_disk_error_action` | `syslog` | `E` | 신규 | 정책 결정 |
 | `baseline_security_audit_flush` | `incremental_async` | `E` | 신규 | |
@@ -415,20 +416,20 @@ baseline:
 
 ## 3. 즉시 정해야 하는 값 (운영 정책)
 
-아래 값은 표준 기본값과 현재 저장소 기본값이 다르거나, 운영 환경에 따라 달라서 OpenBao 공통 문서에 먼저 넣어야 한다.
+아래 값은 운영 환경에 따라 달라서 OpenBao 공통 문서에서 정해야 한다. 저장소 기본값이 이미 표준을 따르는 항목은 현재 기본과 변경 전 상태를 구분해 적는다.
 
 | 옵션 | 현재/표준 기본 | 결정 필요 |
 | --- | --- | --- |
-| `baseline_security_ssh_password_authentication` | 현재 `yes`, 표준 `no` | `no` 전환 시점과 비상 접속 절차 |
+| `baseline_security_ssh_password_authentication` | 현재 `no` (표준과 일치, 변경 전 기본은 `yes`) | 비상 접속이 필요한 호스트의 `yes` 예외와 절차 |
 | `baseline_security_selinux_mode` | 표준 `enforcing`, **조직 정책으로 `permissive` 기본 확정** | enforcing 선택 호스트와 기본 permissive 표준 이탈 기록 |
-| `baseline_security_sudo_require_password` | 현재 `NOPASSWD:ALL`, 표준 재인증 | 자동화 계정 NOPASSWD 범위 |
-| `baseline_security_auditd_required` | 현재 설치-if-available | 필수화 여부 |
+| `baseline_security_sudo_require_password` | 현재 `true` 비밀번호 재인증, 명시 계정만 `NOPASSWD` (표준과 일치, 변경 전 기본은 전체 `NOPASSWD`) | `baseline_security_sudo_nopasswd_accounts` 범위와 현재 접속 계정 예외(적용 전 가드) |
+| `baseline_security_auditd_required` | 현재 `true` 필수 설치·서비스 (표준과 일치, 변경 전 기본은 설치-if-available) | 필수 예외 호스트와 raw 경로 예외 |
 | `baseline_security_audit_immutable` | `false` | `-e 2` 적용 여부(재부팅 필요) |
-| `baseline_security_fail2ban_required` | 설치 실패 무시 | 필수화 여부 |
+| `baseline_security_fail2ban_required` | 현재 `true` 필수 설치·서비스 (표준과 일치, 변경 전 기본은 설치 실패 무시) | 예외 호스트 |
 | `baseline_common_ntp_servers` / `ntp_nts_enabled` | 공개 서버/NTS false | 내부 시간원·NTS |
 | `baseline_security_rsyslog_remote_*` | 원격 전송 없음 | 중앙 로그 서버·TLS·mTLS |
-| `baseline_common_require_encrypted_root` / `require_secure_boot` | 검증 없음 | 설치 기준 강제 여부 |
-| `baseline_common_security_updates_enabled` | 패치 정책 없음 | 이 저장소 vs 외부 패치 체계 |
+| `baseline_common_require_encrypted_root` / `require_secure_boot` | 현재 `true` 설치 검사 필수 (표준과 일치, 변경 전 기본은 검증 없음) | 예외 호스트와 설치 기준 문서화 |
+| `baseline_common_security_updates_enabled` | 현재 `true` 자동 업데이트 설정 (표준과 일치, 변경 전 기본은 패치 정책 없음) | 이 저장소 vs 외부 패치 체계 |
 | `baseline_docker_engine_experimental` / `metrics_enabled` | `false`/`true` (실험 기능 기본 끔) | 메트릭 필요 여부 |
 | `baseline_docker_engine_userns_remap` / `rootless` | 비활성(userns-remap 옵션, rootless는 별도 핸드오프) | 컨테이너 격리 수준 |
 | `baseline_common_allow_legacy_os` | CentOS 6/7 raw 경로 | 이전 기한과 예외 등록 |

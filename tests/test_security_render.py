@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ROLE = ROOT / "roles" / "security"
 GOLDEN = Path(__file__).resolve().parent / "golden" / "security"
 DEFAULTS = yaml.safe_load((ROLE / "defaults" / "main.yml").read_text(encoding="utf-8"))
+VARS = yaml.safe_load((ROLE / "vars" / "main.yml").read_text(encoding="utf-8"))
 HANDLERS = yaml.safe_load((ROLE / "handlers" / "main.yml").read_text(encoding="utf-8"))
 TASKS = yaml.safe_load((ROLE / "tasks" / "main.yml").read_text(encoding="utf-8"))
 
@@ -86,7 +87,7 @@ def _walk(tasks: list[dict]):
 
 def test_every_firewall_task_sits_inside_the_managed_gate() -> None:
     gate = next(task for task in TASKS if str(task.get("name", "")).startswith("[SEC-051]"))
-    assert gate["when"] == "baseline_security_firewall_managed | bool"
+    assert "_secopt_firewall_managed" in gate["when"]
     inside = {id(task) for task in _walk(gate["block"])}
     for task in _walk(TASKS):
         modules = {key for key in task if key.startswith(("ansible.posix.firewalld", "community.general.ufw"))}
@@ -141,3 +142,28 @@ def test_firewalld_docker_script_suite_passes() -> None:
         ["bash", str(ROOT / "scripts" / "test_firewalld_docker.sh")], capture_output=True, text=True, timeout=120, check=False
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_resolved_settings_win_over_direct_extra_vars() -> None:
+    # resolved map(ENV/OpenBao)가 -e 직접 변수보다 우선한다.
+    rendered = _render(
+        "fail2ban-sshd.local.j2",
+        baseline_security_ssh_port=2200,
+        baseline_resolved_settings={"baseline_security_ssh_port": 2222},
+    )
+    assert "port = 2222" in rendered
+
+
+def test_firewall_gate_prefers_resolved_setting() -> None:
+    from jinja2 import Environment as JinjaEnvironment
+
+    gate = next(task for task in TASKS if str(task.get("name", "")).startswith("[SEC-051]"))
+    env = JinjaEnvironment()
+    env.filters["bool"] = bool
+    alias_expr = str(VARS["_secopt_firewall_managed"]).strip().removeprefix("{{").removesuffix("}}")
+    result = env.compile_expression(alias_expr)(
+        _baseline_security_options={"baseline_security_firewall_managed": False},
+        baseline_security_firewall_managed=True,
+    )
+    assert result is False
+    assert "_secopt_firewall_managed" in gate["when"]

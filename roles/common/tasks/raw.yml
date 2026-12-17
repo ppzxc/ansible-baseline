@@ -14,7 +14,7 @@
     # CentOS 6/7 raw 경로는 호스트별 명시 예외가 있어야만 계속한다. check 모드에서는 raw가 건너뛴다.
     - name: "[COMMON-091] Enforce the explicit legacy OS exception (raw)"
       ansible.builtin.raw: >-
-        if [ "{{ baseline_common_allow_legacy_os | bool }}" != "True" ]; then
+        if [ "{{ _baseline_common_options.get('baseline_common_allow_legacy_os', baseline_common_allow_legacy_os) | bool }}" != "True" ]; then
         echo "CentOS 6/7 raw path requires baseline_common_allow_legacy_os=true" >&2; false; fi
       register: _baseline_common_raw_legacy
       changed_when: false
@@ -30,27 +30,29 @@
       failed_when: false
 
     - name: "[COMMON-038] Install common packages (raw)"
-      ansible.builtin.raw: "{{ baseline_common_packages | ppzxc.baseline.raw_yum_cmd }}"
+      ansible.builtin.raw: "{{ _baseline_common_options.get('baseline_common_packages', baseline_common_packages) | ppzxc.baseline.raw_yum_cmd }}"
       register: _baseline_common_raw_packages
       changed_when: _baseline_common_raw_packages.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_packages.rc | default(0) != 0
 
     - name: "[COMMON-092] Remove legacy packages (raw)"
-      ansible.builtin.raw: "{{ baseline_common_removed_packages | ppzxc.baseline.raw_yum_remove_cmd }}"
+      ansible.builtin.raw: >-
+        {{ _baseline_common_options.get('baseline_common_removed_packages', baseline_common_removed_packages)
+        | ppzxc.baseline.raw_yum_remove_cmd }}
       register: _baseline_common_raw_removed_packages
       changed_when: _baseline_common_raw_removed_packages.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_removed_packages.rc | default(0) != 0
-      when: baseline_common_removed_packages | length > 0
+      when: _baseline_common_options.get('baseline_common_removed_packages', baseline_common_removed_packages) | length > 0
 
     - name: "[COMMON-093] Disable unnecessary services (raw)"
       ansible.builtin.raw: "{{ item | ppzxc.baseline.raw_service_disabled_cmd }}"
       register: _baseline_common_raw_disabled_services
       changed_when: _baseline_common_raw_disabled_services.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_disabled_services.rc | default(0) != 0
-      loop: "{{ baseline_common_disabled_services }}"
+      loop: "{{ _baseline_common_options.get('baseline_common_disabled_services', baseline_common_disabled_services) }}"
       loop_control:
         label: "{{ item }}"
-      when: baseline_common_disabled_services | length > 0
+      when: _baseline_common_options.get('baseline_common_disabled_services', baseline_common_disabled_services) | length > 0
 
     # CentOS 6에는 /etc/sysctl.d가 없어 두 버전 모두 sysctl.conf를 쓴다. sysctl 모듈의 기본 파일과 같다.
     - name: "[COMMON-024] Read the current sysctl.conf (raw)"
@@ -83,7 +85,7 @@
       register: _baseline_common_raw_sysctl_live
       changed_when: _baseline_common_raw_sysctl_live.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_sysctl_live.rc | default(0) != 0
-      when: baseline_common_live | bool
+      when: _baseline_common_options.get('baseline_common_live', baseline_common_live) | bool
 
     - name: "[COMMON-027] Ensure account primary groups exist (raw)"
       ansible.builtin.raw: "{{ item.name | ppzxc.baseline.raw_group_cmd(item.gid | default(none)) }}"
@@ -125,8 +127,9 @@
     - name: "[COMMON-030] Configure passwordless sudo via write-temp/validate/move (raw)"
       vars:
         _nopasswd: >-
-          {{ (not (baseline_security_sudo_require_password | default(true) | bool))
-          or (item.name in (baseline_security_sudo_nopasswd_accounts | default([]))) }}
+          {{ (not (_baseline_common_options.get('baseline_security_sudo_require_password', baseline_security_sudo_require_password) | default(true) | bool))
+          or (item.name in (_baseline_common_options.get('baseline_security_sudo_nopasswd_accounts',
+          baseline_security_sudo_nopasswd_accounts) | default([]))) }}
         _content: "{{ item.name | ppzxc.baseline.raw_sudoers_line(_nopasswd) }}"
         _probe: >-
           {{ (_baseline_common_raw_sudoers_probe.results | default([]) | selectattr('item.name', 'equalto', item.name)
@@ -194,20 +197,20 @@
       failed_when: false
 
     # pam_limits처럼 제자리에서 합친다. 파일 안의 다른 줄은 남는다. 항목은 COMMON-016과 같은 (도메인, 종류, 항목) 곱이다.
+    # core 제한은 현대 경로처럼 별도 99-core.conf로 관리하고, 예전 raw 실행이 남긴 * hard core 줄은 정리한다.
     - name: "[COMMON-035] Configure system limits via write-temp/validate/move (raw)"
       vars:
         _limits: >-
           {%- set r = [] -%}
           {%- for d, t, i in ['*', 'root'] | product(['soft', 'hard'], ['nofile', 'nproc']) -%}
           {%- set _ = r.append({'domain': d, 'limit_type': t, 'limit_item': i,
-          'value': baseline_common_limit_nofile if i == 'nofile' else baseline_common_limit_nproc}) -%}
+          'value': _baseline_common_options.get('baseline_common_limit_nofile', baseline_common_limit_nofile)
+          if i == 'nofile' else _baseline_common_options.get('baseline_common_limit_nproc', baseline_common_limit_nproc)}) -%}
           {%- endfor -%}
-          {%- if baseline_common_disable_core_dumps | bool -%}
-          {%- set _ = r.append({'domain': '*', 'limit_type': 'hard', 'limit_item': 'core', 'value': 0}) -%}
-          {%- endif -%}
           {{ r }}
         _content: >-
-          {{ (_baseline_common_raw_limits_current.stdout | default('') | ppzxc.baseline.raw_read_extract(true))
+          {{ (_baseline_common_raw_limits_current.stdout | default('') | ppzxc.baseline.raw_read_extract(true)
+          | ppzxc.baseline.raw_remove_lines(['^\s*\*\s+hard\s+core\s+']))
           | ppzxc.baseline.raw_set_directives(_limits | ppzxc.baseline.raw_limits_directives) }}
       ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/security/limits.d/99-limits.conf', 'root', 'root', '0644', 'true') }}"
       register: _baseline_common_raw_limits_push
@@ -215,12 +218,36 @@
         _baseline_common_raw_limits_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
       failed_when: _baseline_common_raw_limits_push.rc | default(0) != 0
 
+    - name: Probe the managed core dump limit file (raw)
+      ansible.builtin.raw: "{{ '/etc/security/limits.d/99-core.conf' | ppzxc.baseline.raw_probe_cmd }}"
+      register: _baseline_common_raw_core_probe
+      changed_when: false
+      failed_when: false
+      when: _baseline_common_options.get('baseline_common_disable_core_dumps', baseline_common_disable_core_dumps) | bool
+
+    - name: Apply the managed core dump limit (raw)
+      vars:
+        _content: "* hard core 0\n"
+      ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/security/limits.d/99-core.conf', 'root', 'root', '0644', 'true') }}"
+      register: _baseline_common_raw_core_push
+      changed_when: >-
+        _baseline_common_raw_core_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
+      failed_when: _baseline_common_raw_core_push.rc | default(0) != 0
+      when: _baseline_common_options.get('baseline_common_disable_core_dumps', baseline_common_disable_core_dumps) | bool
+
+    - name: Remove the managed core dump limit when disabled (raw)
+      ansible.builtin.raw: "{{ '/etc/security/limits.d/99-core.conf' | ppzxc.baseline.raw_rm_cmd }}"
+      register: _baseline_common_raw_core_remove
+      changed_when: _baseline_common_raw_core_remove.stdout | default('') | ppzxc.baseline.raw_changed
+      failed_when: _baseline_common_raw_core_remove.rc | default(0) != 0
+      when: not (_baseline_common_options.get('baseline_common_disable_core_dumps', baseline_common_disable_core_dumps) | bool)
+
     - name: Probe the kernel module blacklist hash and mode (raw)
       ansible.builtin.raw: "{{ '/etc/modprobe.d/99-baseline-blacklist.conf' | ppzxc.baseline.raw_probe_cmd }}"
       register: _baseline_common_raw_blacklist_probe
       changed_when: false
       failed_when: false
-      when: baseline_common_kernel_modules_blacklist | length > 0
+      when: _baseline_common_options.get('baseline_common_kernel_modules_blacklist', baseline_common_kernel_modules_blacklist) | length > 0
 
     - name: "[COMMON-094] Configure the kernel module blacklist via write-temp/validate/move (raw)"
       vars:
@@ -231,14 +258,14 @@
         _baseline_common_raw_blacklist_probe.stdout | default('')
         | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
       failed_when: _baseline_common_raw_blacklist_push.rc | default(0) != 0
-      when: baseline_common_kernel_modules_blacklist | length > 0
+      when: _baseline_common_options.get('baseline_common_kernel_modules_blacklist', baseline_common_kernel_modules_blacklist) | length > 0
 
     - name: "[COMMON-052] Probe the shell aliases hash and mode (raw)"
       ansible.builtin.raw: "{{ '/etc/profile.d/99-aliases.sh' | ppzxc.baseline.raw_probe_cmd }}"
       register: _baseline_common_raw_aliases_probe
       changed_when: false
       failed_when: false
-      when: baseline_common_aliases | length > 0
+      when: _baseline_common_options.get('baseline_common_aliases', baseline_common_aliases) | length > 0
 
     - name: "[COMMON-053] Deploy shell aliases via write-temp/validate/move (raw)"
       vars:
@@ -248,7 +275,7 @@
       changed_when: >-
         _baseline_common_raw_aliases_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
       failed_when: _baseline_common_raw_aliases_push.rc | default(0) != 0
-      when: baseline_common_aliases | length > 0
+      when: _baseline_common_options.get('baseline_common_aliases', baseline_common_aliases) | length > 0
 
     - name: "[COMMON-054] Probe the node environment drop-in hash and mode (raw)"
       ansible.builtin.raw: "{{ '/etc/profile.d/98-node-env.sh' | ppzxc.baseline.raw_probe_cmd }}"
@@ -311,7 +338,7 @@
       notify: Restart ntpd (raw)
 
     - name: "[COMMON-044] Ensure ntpd is enabled and running (CentOS 6, raw)"
-      ansible.builtin.raw: "{{ 'ntpd' | ppzxc.baseline.raw_service_cmd(baseline_common_live | bool) }}"
+      ansible.builtin.raw: "{{ 'ntpd' | ppzxc.baseline.raw_service_cmd(_baseline_common_options.get('baseline_common_live', baseline_common_live) | bool) }}"
       register: _baseline_common_raw_ntp_service
       changed_when: _baseline_common_raw_ntp_service.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_ntp_service.rc | default(0) != 0
@@ -323,7 +350,7 @@
     - ansible_facts['distribution_major_version'] | int == 7
   block:
     - name: "[COMMON-045] Set the timezone (CentOS 7, raw)"
-      ansible.builtin.raw: "{{ baseline_common_timezone | ppzxc.baseline.raw_timezone_cmd }}"
+      ansible.builtin.raw: "{{ _baseline_common_options.get('baseline_common_timezone', baseline_common_timezone) | ppzxc.baseline.raw_timezone_cmd }}"
       register: _baseline_common_raw_timezone
       changed_when: _baseline_common_raw_timezone.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_timezone.rc | default(0) != 0
@@ -334,7 +361,7 @@
       register: _baseline_common_raw_epel
       changed_when: _baseline_common_raw_epel.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: false
-      when: baseline_common_epel_enabled | bool
+      when: _baseline_common_options.get('baseline_common_epel_enabled', baseline_common_epel_enabled) | bool
 
     - name: "[COMMON-047] Probe the chrony.conf hash and mode (CentOS 7, raw)"
       ansible.builtin.raw: "{{ '/etc/chrony.conf' | ppzxc.baseline.raw_probe_cmd }}"
@@ -345,7 +372,11 @@
     - name: "[COMMON-048] Configure chrony time servers via write-temp/validate/move (CentOS 7, raw)"
       vars:
         _content: "{{ lookup('ansible.builtin.template', 'chrony.conf.j2') }}"
-      ansible.builtin.raw: "{{ _content | ppzxc.baseline.raw_push_cmd('/etc/chrony.conf', 'root', 'root', '0644', 'true') }}"
+        _nts_guard: >-
+          {{ ('' | ppzxc.baseline.raw_chrony_nts_guard_cmd ~ ' && ')
+          if baseline_common_ntp_nts_enabled | bool else '' }}
+      ansible.builtin.raw: >-
+        {{ _nts_guard }}{{ _content | ppzxc.baseline.raw_push_cmd('/etc/chrony.conf', 'root', 'root', '0644', 'true') }}
       register: _baseline_common_raw_chrony_push
       changed_when: >-
         _baseline_common_raw_chrony_probe.stdout | default('') | ppzxc.baseline.raw_push_changed(_content, '0644', 'root', 'root')
@@ -353,7 +384,7 @@
       notify: Restart chrony (raw)
 
     - name: "[COMMON-049] Ensure chronyd is enabled and running (CentOS 7, raw)"
-      ansible.builtin.raw: "{{ 'chronyd' | ppzxc.baseline.raw_service_cmd(baseline_common_live | bool) }}"
+      ansible.builtin.raw: "{{ 'chronyd' | ppzxc.baseline.raw_service_cmd(_baseline_common_options.get('baseline_common_live', baseline_common_live) | bool) }}"
       register: _baseline_common_raw_chrony_service
       changed_when: _baseline_common_raw_chrony_service.stdout | default('') | ppzxc.baseline.raw_changed
       failed_when: _baseline_common_raw_chrony_service.rc | default(0) != 0

@@ -1,16 +1,19 @@
 # Managed by Ansible - baseline sudo hardening policy.
-# baseline_security_sudo_require_password={{ baseline_security_sudo_require_password }}
-{% if baseline_security_sudo_use_pty %}
+# baseline_security_sudo_require_password={{ ((baseline_resolved_settings | default({})).get('baseline_security_sudo_require_password', baseline_security_sudo_require_password)) }}
+{% set use_pty = ((baseline_resolved_settings | default({})).get('baseline_security_sudo_use_pty', baseline_security_sudo_use_pty)) | default(false) | string | lower %}
+{% set log_input = ((baseline_resolved_settings | default({})).get('baseline_security_sudo_log_input', baseline_security_sudo_log_input)) | default(false) | string | lower %}
+{% set log_output = ((baseline_resolved_settings | default({})).get('baseline_security_sudo_log_output', baseline_security_sudo_log_output)) | default(false) | string | lower %}
+{% if use_pty in ['true', 'yes', 'on', '1', 'y', 't'] %}
 Defaults use_pty
 {% endif %}
-Defaults passwd_tries={{ baseline_security_sudo_passwd_tries }}
+Defaults passwd_tries={{ ((baseline_resolved_settings | default({})).get('baseline_security_sudo_passwd_tries', baseline_security_sudo_passwd_tries)) }}
 Defaults env_reset
 Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-Defaults timestamp_timeout={{ baseline_security_sudo_timestamp_timeout }}
-Defaults logfile="{{ baseline_security_sudo_log_file }}"
-{% if baseline_security_sudo_log_input %}
+Defaults timestamp_timeout={{ ((baseline_resolved_settings | default({})).get('baseline_security_sudo_timestamp_timeout', baseline_security_sudo_timestamp_timeout)) }}
+Defaults logfile="{{ ((baseline_resolved_settings | default({})).get('baseline_security_sudo_log_file', baseline_security_sudo_log_file)) }}"
+{% if log_input in ['true', 'yes', 'on', '1', 'y', 't'] %}
 Defaults log_input
 {% endif %}
-{% if baseline_security_sudo_log_output %}
+{% if log_output in ['true', 'yes', 'on', '1', 'y', 't'] %}
 Defaults log_output
 {% endif %}

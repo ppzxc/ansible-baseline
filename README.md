@@ -56,7 +56,7 @@ ENV > OpenBao 호스트 Asset baseline.options > OpenBao inventory/config/common
 - 선택자·구조 값(`I`, 예: `provision_allowed`, `firewall_unmanaged`, `raw_provisioning_path`)과 테스트 값(`T`)은 Inventory·extra vars에 둔다. 기존 실행 변수 `TARGET_HOSTS`, `BASELINE_APPLY`, `TARGET_REMOVED_USERS`, `VAULT_*`는 이름과 동작을 유지한다.
 - 옵션 분류와 기본값은 `docs/baseline-options.md`, 표준·프로파일·예외·감사는 `docs/standards.lock.yml`, `docs/controls/`, `docs/policy-deviations.yml`, `docs/runbook.md`를 본다.
 - 표준 이탈은 `baseline_security_exceptions`(OpenBao 호스트 옵션)에 `control`, `reason`, `owner`, `expires`를 남긴다. 만료된 예외는 감사에서 검출된다. SELinux `permissive` 기본은 `DEV-001` 정책 편차로 등록되어 있고 `enforcing`은 옵션으로 선택한다.
-- 표준 준수 감사만 따로 실행하려면 `-e baseline_compliance_only=true` 또는 env `BASELINE_COMPLIANCE_ONLY=true`를 준다. 감사 모드는 호스트 설정을 바꾸지 않고 OSCAP 결과·예외·정책 편차 증적을 컨트롤러에 남긴다.
+- 표준 준수 감사만 따로 실행하려면 대상 선택과 함께 `-e target_hosts=host-a -e baseline_compliance_only=true`(또는 env `BASELINE_COMPLIANCE_ONLY=true`)를 준다. 대상 선택(`target_hosts` 또는 OpenBao `baseline.enabled` + `baseline_apply=true`)이 없으면 감사 대신 preview로 분기한다. 감사 모드는 호스트 설정을 바꾸지 않고 OSCAP 결과·예외·정책 편차 증적을 컨트롤러에 남긴다.
 
 ## 실행 변수
 
@@ -66,7 +66,7 @@ ENV > OpenBao 호스트 Asset baseline.options > OpenBao inventory/config/common
 | `baseline_apply` | `BASELINE_APPLY` | `target_hosts` 없이 OpenBao `baseline.enabled` 호스트 전체를 실제로 적용할 때 `true`. 없으면 그 실행은 check와 diff만 한다 |
 | `provision_max_hosts` | | 한 번에 고를 수 있는 호스트 상한. 기본 5 |
 | `target_removed_users` | `TARGET_REMOVED_USERS` | 이번 실행에서 지울 계정(쉼표 목록). 비우면 아무 계정도 지우지 않는다 |
-| `baseline_compliance_only` | `BASELINE_COMPLIANCE_ONLY` | true면 롤 적용을 건너뛰고 표준 준수 감사·예외 검증만 실행한다 |
+| `baseline_compliance_only` | `BASELINE_COMPLIANCE_ONLY` | true면 롤 적용을 건너뛰고 표준 준수 감사·예외 검증만 실행한다. `target_hosts` 같은 대상 선택이 없으면 preview로 빠지므로 대상과 함께 실행한다 |
 
 대상 순위는 env `target_hosts`, OpenBao Asset 문서의 `baseline.enabled`, 인벤토리 변수 `baseline_enabled`다. 규칙의 고정 표는 `docs/spec/target-selection.md`다. 대상이 없는 실행은 `baseline preview`를 출력하고 적용하지 않는다.
 
@@ -92,7 +92,7 @@ ENV > OpenBao 호스트 Asset baseline.options > OpenBao inventory/config/common
 - **`허용 목록(provision_allowed)에 없는 호스트`로 멈췄다.** `provision_allowed`가 비어 있으면 전부 거부하는 것이 기본이다. 적용할 호스트를 이 그룹에 넣은 뒤 다시 실행한다. 대상 없이 돌려 OpenBao `baseline.enabled`가 고른 호스트도 같은 검사를 받는다.
 - **SSH가 잠겼다.** 출발지 제한은 적용 전에 `sshd -T`로 가드를 확인하고, 막힐 것 같으면 블록을 되돌린다(SEC-070~074). 그래도 접속이 안 되면 콘솔로 들어가 `/etc/ssh/sshd_config`의 `# BEGIN ANSIBLE MANAGED sshd source restriction` 블록을 지우고 sshd를 다시 시작한다. 새 출발지는 `baseline_security_ssh_source_allowed`에 더해 다시 적용한다. SSH 호스트 키 검증 실패는 `docs/access-policy.md`의 known_hosts·SSH CA·명시적 부트스트랩 예외 절차를 따른다.
 - **방화벽이 막았다.** 콘솔에서 방화벽 규칙을 확인하고 필요한 포트를 `baseline_security_firewall_allowed_tcp_ports`에 더한다. 방화벽을 건드리지 않아야 하는 호스트는 `firewall_unmanaged` 그룹에 넣는다. 선언에서 뺀 포트·서비스 회수는 `baseline_security_firewall_prune_stale`로 조정한다.
-- **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 기본은 비밀번호 재인증이며 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
+- **sudo가 실패했다.** 관리 계정의 sudoers 조각은 `/etc/sudoers.d/90-<계정>`이고 `visudo -cf`로 검증한 뒤에만 옮긴다. 검증이 실패하면 기존 파일이 그대로다. 기본은 비밀번호 재인증이며 자동화 계정만 `baseline_security_sudo_nopasswd_accounts`에 명시한다. 적용 전 가드가 현재 접속 계정이 비밀번호 재인증으로 바뀌는데 승격 비밀번호가 없으면 실패한다. 이때 현재 계정을 `baseline_security_sudo_nopasswd_accounts`에 명시하거나 OpenBao 승격 Credential에 비밀번호를 넣는다. `su` 승격을 쓰는 호스트는 root 비밀번호를 잠그면 승격이 끊기므로 가드가 `baseline_common_lock_root_account=false` 또는 sudo 승격을 요구한다. 계정의 `tier`와 `sudo` 값을 확인하고 다시 적용한다.
 - **관리 계정으로 접속이 안 된다.** 서버 초기 구성이 끝났다는 표식은 Automation Identity로 관리 계정 SSH 접속이 되는 것이다. 접속이 안 되면 그 호스트는 아직 끝나지 않은 것이고, 접속 해석은 최초 접속 계정(`bootstrap_credential`)을 쓴다. 계정과 키는 `common` 롤(`--tags common`)이 만든다. 접속 정보가 없는 Asset 문서는 `[ACCESS-MISSING]`으로 실패한다.
 - **표준 예외가 필요하다.** `baseline_security_exceptions`에 통제 ID·사유·소유자·만료일을 적는다. 만료된 예외나 잘못된 항목은 미리보기와 감사에서 실패로 드러난다. 정책으로 승인한 기본값 편차는 `docs/policy-deviations.yml`, 표준 잠금은 `docs/standards.lock.yml`, 통제 매핑은 `docs/controls/`에 둔다.
 - **원격 로깅 비밀이 없다.** `baseline_security_rsyslog_remote_client_key`는 ENV 또는 OpenBao secret 문서에만 둔다. Inventory에 있으면 값 없이 실패하고, 태스크는 `no_log`다.
