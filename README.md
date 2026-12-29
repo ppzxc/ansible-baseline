@@ -77,7 +77,7 @@ ENV > OpenBao 호스트 Asset baseline.options > OpenBao inventory/config/common
 | `provision_allowed` | 적용을 허용하는 호스트. 비어 있으면 전부 거부한다 |
 | `provision_excluded` | 적용을 막는 호스트. `provision_allowed`보다 우선한다 |
 | `firewall_unmanaged` | 방화벽을 관리하지 않는 호스트. 방화벽 태스크를 모두 건너뛰어 입력이 바뀌어도 설정이 그대로다 |
-| `servers`, `loadbalancers` 같은 역할 그룹 | 노드 역할(`NODE_ROLE`)은 호스트가 속한 그룹 중 `all`과 선택·관리용 그룹(`provision_*`, `firewall_*`, `setup_*`, `host_agents_*`, `host_audit_*`, `agents_only`)을 뺀 첫 그룹 이름이다. 기본 역할 그룹은 두지 않고, 없으면 `server`다 |
+| `servers`, `loadbalancers` 같은 역할 그룹 | 노드 역할(`NODE_ROLE`)은 호스트가 속한 그룹 중 `all`과 선택·관리용 그룹(`baseline_targets`, `provision_*`, `firewall_*`, `setup_*`, `host_agents_*`, `host_audit_*`, `agents_only`)을 뺀 첫 그룹 이름이다. 기본 역할 그룹은 두지 않고, 없으면 `server`다 |
 
 호스트 변수 `raw_provisioning_path`(true/false)는 CentOS 6/7 raw 경로를 강제하거나 끈다. 없으면 `/etc/redhat-release`로 판별한다. 아래 Raw Provisioning Path 절을 본다.
 

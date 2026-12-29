@@ -135,12 +135,29 @@
   # 위 읽기가 실제로 실행된 경우만 확인한다. check 모드에서는 읽기가 건너뛰어진다.
   when: not (baseline_security_audit_reloaded_probe.skipped | default(true))
 
-# auditd.conf의 로테이션 값은 HUP(reload)로 읽는다. 시스템 서비스는 restart를 거부하므로 reload만 쓴다.
+# auditd.conf의 로테이션 값은 HUP로 읽는다. RHEL/Rocky 9 auditd.service에는 reload 유닛 동작이 없고
+# restart도 RefuseManualStop으로 거부되므로 실행 중인 auditd PID에 직접 HUP를 보낸다.
 - name: Reload auditd
-  ansible.builtin.service:
-    name: auditd
-    state: reloaded
+  ansible.builtin.shell: |
+    set -eu
+    pid=""
+    if [ -r /run/auditd.pid ]; then
+      pid="$(cat /run/auditd.pid 2>/dev/null || true)"
+    fi
+    if [ -z "$pid" ] || [ "$pid" = "0" ]; then
+      if command -v systemctl >/dev/null 2>&1; then
+        pid="$(systemctl show -p MainPID --value auditd.service 2>/dev/null || true)"
+      fi
+    fi
+    if [ -z "$pid" ] || [ "$pid" = "0" ] || ! kill -0 "$pid" 2>/dev/null; then
+      echo "auditd is not running; cannot reload configuration" >&2
+      exit 1
+    fi
+    kill -HUP "$pid"
+  args:
+    executable: /bin/sh
   register: _baseline_security_reload_auditd
+  changed_when: true
   failed_when: _baseline_security_reload_auditd is failed and (_baseline_security_opt_auditd_required | bool)
   when: _baseline_security_opt_live | bool
 

@@ -17,13 +17,15 @@ SELECTION_GROUP_PREFIXES = (
     "setup_",
     "agents_only",
 )
+# playbooks/baseline.yml이 대상 선별 중에 동적으로 만드는 그룹. 서버 역할이 아니다.
+SELECTION_GROUP_NAMES = ("all", "baseline_targets")
 ACCOUNT_NAME = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 
 
 def node_role_from_groups(group_names: Iterable[str] | None, fallback: str = "server") -> str:
-    """NODE_ROLE의 기본값. `all`과 선택 그룹은 건너뛴 첫 그룹이다."""
+    """NODE_ROLE의 기본값. `all`, `baseline_targets`와 선택 그룹은 건너뛴 첫 그룹이다."""
     for name in group_names or []:
-        if name != "all" and not name.startswith(SELECTION_GROUP_PREFIXES):
+        if name not in SELECTION_GROUP_NAMES and not name.startswith(SELECTION_GROUP_PREFIXES):
             return name
     return fallback
 

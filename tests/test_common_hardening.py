@@ -431,6 +431,20 @@ def test_common_tasks_wire_new_options_and_sudo_default():
     assert "ansible_become_method" in main_text and "baseline_security_sudo_nopasswd_accounts" in main_text
 
 
+def test_automatic_update_services_are_guarded_in_check_mode():
+    tasks = list(_walk(yaml.safe_load((TASKS / "main.yml").read_text(encoding="utf-8"))))
+    for service_name, probe_name in (
+        ("Enable the dnf-automatic timer (RedHat)", "Find the dnf-automatic timer unit (RedHat, read-only)"),
+        ("Enable unattended-upgrades (Debian)", "Find the unattended-upgrades service unit (Debian, read-only)"),
+    ):
+        service = next(task for task in tasks if task.get("name") == service_name)
+        probe = next(task for task in tasks if task.get("name") == probe_name)
+        when = service.get("when")
+        assert probe.get("ansible.builtin.find"), probe_name
+        assert "ansible_check_mode" in str(when), service_name
+        assert probe.get("register") in str(when), service_name
+
+
 def test_sudo_lockout_guard_requires_password_exception_for_current_admin():
     accounts = [{"name": "automation", "tier": "admin"}]
     assert sudo_lockout_required("automation", accounts, [], True, False)
